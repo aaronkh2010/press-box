@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block main %}
+<div class="dayhead">{% if prev %}<a href="{{ R }}scores/{{ prev.isoformat() }}.html">← {{ prev|dt("%b %-d") }}</a>{% else %}<span></span>{% endif %}
+<h1 class="page">{% if day %}{{ day|dt("%A, %B %-d, %Y") }}{% else %}No games yet{% endif %}</h1>
+{% if next %}<a href="{{ R }}scores/{{ next.isoformat() }}.html">{{ next|dt("%b %-d") }} →</a>{% else %}<span></span>{% endif %}</div>
+<div class="scoregrid">{% for c in cards %}{{ m.scorecard(c) }}{% endfor %}</div>{% endblock %}

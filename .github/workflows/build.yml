@@ -1,0 +1,59 @@
+# Builds the Press Box app for Windows and macOS. Runs on every push to main (download the builds from the run's
+# Artifacts) and, for a tag like v1.0.0, attaches the zips to a GitHub Release people can download.
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: PressBox-Windows
+          - os: macos-latest        # Apple silicon
+            artifact: PressBox-Mac-AppleSilicon
+          - os: macos-15-intel      # Intel Macs
+            artifact: PressBox-Mac-Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Smoke test (source)
+        run: python -X utf8 -m pressbox saves
+      - name: Build the app
+        run: pyinstaller packaging/pressbox.spec --noconfirm
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item README.md, PUBLISHING.md "dist/Press Box/"
+          Compress-Archive -Path "dist/Press Box" -DestinationPath "${{ matrix.artifact }}.zip"
+      - name: Zip (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p out && cp -R "dist/Press Box.app" out/ && cp README.md PUBLISHING.md out/
+          ditto -c -k --sequesterRsrc out "${{ matrix.artifact }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}.zip

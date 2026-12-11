@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Free Agency Tracker · {{ league.season }} class</h1>
+<p class="lede">Players in the final year of their contracts, with projected deals. Projections use pro-rated WAR, age, and this league's salary scale. They're estimates, not reports.</p>
+{% if board %}<a class="hero" href="{{ R }}news/{{ board.slug }}.html"><span class="kicker">Top free agents</span><h1>{{ board.headline }}</h1><p class="dek">{{ board.dek }}</p><small class="meta">By {{ board.author.name }}</small></a>{% endif %}
+<div class="scroll"><table class="tbl"><thead><tr><th>#</th><th class="l">Player</th><th>POS</th><th>Age</th><th class="l">Team</th><th>Current</th><th>Proj WAR</th><th>Projection</th><th class="l">Best fits</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ loop.index }}</td><td class="l"><a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a></td><td>{{ r.pos }}</td><td>{{ r.age|num }}</td><td class="l">{{ m.tlink(r.team) }}</td><td>{{ r.salary|money }}</td><td>{{ r.proj_war|num(1) }}</td><td><b>{{ r.years }} yr / {{ r.total|money }}</b><br><small>{{ r.aav|money }} AAV</small></td><td class="l small">{{ r.fits|join(", ") }}</td></tr>{% else %}<tr><td colspan="9">No pending free agents found.</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}

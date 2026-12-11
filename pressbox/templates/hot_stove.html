@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Hot Stove</h1>
+<p class="lede">Trade chatter, rumors and completed deals. Rumors are the staff's read of the market and aren't done deals.</p>
+<div class="home"><section class="lead-col">
+{% if board %}<a class="hero" href="{{ R }}news/{{ board.slug }}.html"><span class="kicker">Big Board</span><h1>{{ board.headline }}</h1><p class="dek">{{ board.dek }}</p></a>{% endif %}
+{% if rumors %}<h2 class="sec">Rumor mill</h2><div class="grid">{% for a in rumors %}{{ m.card(a) }}{% endfor %}</div>{% endif %}
+{% if trade_articles %}<h2 class="sec">Trade analysis</h2><div class="grid">{% for a in trade_articles %}{{ m.card(a) }}{% endfor %}</div>{% endif %}
+</section><aside class="side-col"><div class="box"><h2 class="sec">Completed trades</h2>{% if trades %}<ul class="tx">{% for t in trades %}<li><small>{{ t.date }}</small><br>{{ t.summary }}</li>{% endfor %}</ul>{% else %}<p class="small">No trades in the export.</p>{% endif %}</div></aside></div>{% endblock %}

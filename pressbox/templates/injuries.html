@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Injury Report</h1>
+<div class="scroll"><table class="tbl"><thead><tr><th class="l">Team</th><th class="l">Player</th><th>POS</th><th>Status</th><th>Est. days out</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="l">{{ m.tlink(r.team) }}</td><td class="l"><a href="{{ R }}players/{{ r.player_id }}.html">{{ r.name }}</a></td><td>{{ r.pos }}</td><td>{{ r.il }}</td><td>{{ r.days_out|int if r.days_out == r.days_out and r.days_out else '-' }}</td></tr>{% else %}<tr><td colspan="5">No injuries reported.</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}

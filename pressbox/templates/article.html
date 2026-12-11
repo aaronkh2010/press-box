@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block main %}
+<article class="article">
+  <span class="kicker">{{ a.section }}</span>
+  <h1>{{ a.headline }}</h1><p class="dek">{{ a.dek }}</p>
+  {{ m.byline(a) }}
+  {% if game %}<div class="box-mini">{{ m.scorecard(game.card) }}<a class="btn" href="{{ R }}games/{{ a.game_id }}.html">Box score →</a></div>{% endif %}
+  <div class="body">{{ a.body|md(R) }}</div>
+  {{ m.ranked(a) }}
+  {% if a.teams %}<div class="tags">{% for t in a.teams %}{{ m.tlink(T(t)) }}{% endfor %}</div>{% endif %}
+</article>
+{% if related %}<section class="related"><h2 class="sec">Related</h2><div class="grid">{% for r in related %}{{ m.card(r) }}{% endfor %}</div></section>{% endif %}
+{% endblock %}

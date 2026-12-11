@@ -1,0 +1,40 @@
+{% import "macros.html" as m with context %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title><link rel="stylesheet" href="{{ R }}static/style.css">
+<script src="{{ R }}../saves.js"></script>
+<script>window.PB={root:"{{ R }}",save:"{{ save_slug }}",defaultFav:"{{ human or '' }}",teams:{ {% for g in nav_teams %}{% for t in g.teams %}"{{ t.team_id }}":["{{ t.slug }}","{{ t.full }}","{{ t.abbr }}"],{% endfor %}{% endfor %} }};</script>
+<script defer src="{{ R }}static/pressbox.js"></script></head>
+<body>
+<header class="masthead">
+  <div class="bar">
+    <a class="brand" href="{{ R }}index.html"><span class="brand-mark">{{ league.abbr }}</span><span class="brand-name">{{ site }}</span></a>
+    <nav class="mainnav">
+      <a href="{{ R }}news/index.html">News</a>
+      <a href="{{ R }}scores/index.html">Scores</a>
+      <a href="{{ R }}standings.html">Standings</a>
+      <a href="{{ R }}stats.html">Stats</a>
+      <div class="dd"><a href="{{ R }}teams/index.html">Teams ▾</a>
+        <div class="dd-menu">{% for g in nav_teams %}<div class="dd-col"><h6>{{ g.name }}</h6>{% for t in g.teams %}<a href="{{ R }}teams/{{ t.slug }}.html">{{ m.dot(t) }}{{ t.full }}</a>{% endfor %}</div>{% endfor %}</div>
+      </div>
+      <a href="{{ R }}hot-stove.html">Hot Stove</a>
+      <a href="{{ R }}free-agency.html">Free Agency</a>
+      <a href="{{ R }}prospects.html">Prospects</a>
+      <a href="{{ R }}transactions/index.html">Transactions</a>
+      <a href="{{ R }}injuries.html">Injuries</a>
+      <a href="{{ R }}news/index.html?section=History&team=">History</a>
+    </nav>
+    <a class="myteam" id="myteam-link" href="{{ R }}teams/index.html" hidden>★ <span></span></a>
+    <label class="favpick" title="Pick your favorite team">★<select id="fav-select"><option value="">Favorite team</option>{% for g in nav_teams %}<optgroup label="{{ g.name }}">{% for t in g.teams %}<option value="{{ t.team_id }}">{{ t.full }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+    <label class="savepick" id="save-pick" title="Switch save" hidden>⇄<select id="save-select"></select></label>
+    <a class="addsave" href="{{ R }}../add.html" title="Add a save">+<span> Add save</span></a>
+    <span class="today">{{ today|dt("%b %-d, %Y") }}</span>
+  </div>
+  {% if ticker %}<div class="ticker">{% for c in ticker %}<a class="tick" href="{{ R }}games/{{ c.game_id }}.html">
+    <span class="{{ 'w' if c.ar > c.hr else '' }}">{{ c.away.abbr }} {{ c.ar }}</span>
+    <span class="{{ 'w' if c.hr > c.ar else '' }}">{{ c.home.abbr }} {{ c.hr }}</span>
+    <small>F{% if c.innings > 9 %}/{{ c.innings }}{% endif %}</small></a>{% endfor %}</div>{% endif %}
+</header>
+<main>{% block main %}{% endblock %}</main>
+<footer><p>{{ site }} · An unofficial newsroom for the <strong>{{ league.name }}</strong>, generated from an Out of the Park Baseball save. All events are simulated.</p>
+<p><a href="{{ R }}staff.html">Our staff</a></p></footer>
+</body></html>

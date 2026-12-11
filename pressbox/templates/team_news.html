@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block main %}
+<div class="teamhead" style="--tc: {{ t.color }}">{% if t.logo %}<img class="logo-lg" src="{{ R }}{{ t.logo }}" alt="">{% endif %}
+  <div><h1>{{ t.full }} news</h1><p><a href="{{ R }}teams/{{ t.slug }}.html">Team page</a> · {{ articles|length }} articles</p></div></div>
+<ul class="archive static">{% for a in articles %}<li><span class="kicker">{{ a.section }}</span><a href="{{ R }}news/{{ a.slug }}.html">{{ a.headline }}</a>
+  {% if a.dek %}<p class="dek">{{ a.dek }}</p>{% endif %}<small class="meta">{{ a.author.name }} · {{ a.date|date("%b %-d, %Y") }}</small></li>{% endfor %}</ul>
+{% endblock %}

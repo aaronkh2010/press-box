@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Teams</h1>
+<div class="teamgrid">{% for g in nav_teams %}<div class="box"><h5>{{ g.name }}</h5>{% for t in g.teams %}<p>{{ m.tlink(t) }}</p>{% endfor %}</div>{% endfor %}</div>{% endblock %}

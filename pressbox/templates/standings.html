@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Standings</h1>
+<div class="two">{% for g in groups %}<div>{{ m.standings_table(g) }}</div>{% endfor %}</div>{% endblock %}

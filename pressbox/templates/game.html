@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block main %}{% set c = box.card %}
+<div class="gamehead">
+  <div class="gh-team">{{ m.dot(c.away) }}<a href="{{ team_url(c.away.team_id) }}">{{ c.away.full }}</a><span class="gh-r {{ 'win' if c.ar > c.hr }}">{{ c.ar }}</span></div>
+  <div class="gh-mid">Final{% if c.innings > 9 %}/{{ c.innings }}{% endif %}<br><small>{{ c.date|date }}{% if box.g.attendance %} · Att. {{ box.g.attendance|num }}{% endif %}</small></div>
+  <div class="gh-team"><span class="gh-r {{ 'win' if c.hr > c.ar }}">{{ c.hr }}</span><a href="{{ team_url(c.home.team_id) }}">{{ c.home.full }}</a>{{ m.dot(c.home) }}</div>
+</div>
+<table class="tbl linescore"><thead><tr><th class="l"></th>{% for i in box.innings %}<th>{{ i }}</th>{% endfor %}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>
+{% for s in box.sides %}<tr><td class="l">{{ s.team.abbr }}</td>{% for x in s.line %}<td>{{ x }}</td>{% endfor %}<td><b>{{ c.ar if s.side == 'away' else c.hr }}</b></td><td>{{ c.ah if s.side == 'away' else c.hh }}</td><td>{{ c.ae if s.side == 'away' else c.he }}</td></tr>{% endfor %}</tbody></table>
+<p class="decisions">W: {{ c.wp }} · L: {{ c.lp }}{% if c.sv %} · SV: {{ c.sv }}{% endif %}</p>
+{% if box.scoring %}<h2 class="sec">Scoring plays</h2><table class="tbl scoring"><tbody>
+{% for p in box.scoring %}<tr><td class="l small">{{ 'Top' if p.side == 'away' else 'Bot' }} {{ p.inning }}</td><td class="l">{{ c.away.abbr if p.side == 'away' else c.home.abbr }}</td><td class="l">{{ p.text }}</td><td class="score">{{ c.away.abbr }} {{ p.away }}, {{ c.home.abbr }} {{ p.home }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if box.recap %}<a class="card card-wide" href="{{ R }}news/{{ box.recap.slug }}.html"><span class="kicker">Recap</span><h3>{{ box.recap.headline }}</h3><p class="dek">{{ box.recap.dek }}</p></a>{% endif %}
+<div class="two">{% for s in box.sides %}<div>
+<h2 class="sec">{{ s.team.full }} batting</h2>
+<table class="tbl"><thead><tr><th class="l">Batter</th><th>AB</th><th>R</th><th>H</th><th>RBI</th><th>BB</th><th>K</th></tr></thead><tbody>
+{% for b in s.bat %}<tr><td class="l"><a href="{{ R }}players/{{ b.player_id }}.html">{{ b.name }}</a> <small>{{ b.pos }}</small></td><td>{{ b.ab|int }}</td><td>{{ b.r|int }}</td><td>{{ b.h|int }}</td><td>{{ b.rbi|int }}</td><td>{{ b.bb|int }}</td><td>{{ b.k|int }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="notes">{% set ns = namespace(d=[], hr=[]) %}{% for b in s.bat %}{% if b.d %}{% set ns.d = ns.d + [b.name.split()[-1] ~ (" " ~ b.d|int if b.d > 1 else "")] %}{% endif %}{% if b.hr %}{% set ns.hr = ns.hr + [b.name.split()[-1] ~ (" " ~ b.hr|int if b.hr > 1 else "")] %}{% endif %}{% endfor %}
+{% if ns.d %}<b>2B:</b> {{ ns.d|join(", ") }}. {% endif %}{% if ns.hr %}<b>HR:</b> {{ ns.hr|join(", ") }}.{% endif %}</p>
+<h2 class="sec">{{ s.team.full }} pitching</h2>
+<table class="tbl"><thead><tr><th class="l">Pitcher</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th></tr></thead><tbody>
+{% for p in s.pit %}<tr><td class="l"><a href="{{ R }}players/{{ p.player_id }}.html">{{ p.name }}</a>{% if p.w %} <small>(W)</small>{% elif p.l %} <small>(L)</small>{% elif p.s %} <small>(S)</small>{% elif p.hld %} <small>(H)</small>{% endif %}</td><td>{{ p.ipd }}</td><td>{{ p.ha|int }}</td><td>{{ p.r|int }}</td><td>{{ p.er|int }}</td><td>{{ p.bb|int }}</td><td>{{ p.k|int }}</td><td>{{ p.hra|int }}</td></tr>{% endfor %}
+</tbody></table></div>{% endfor %}</div>{% endblock %}

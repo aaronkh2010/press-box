@@ -1,0 +1,26 @@
+{% macro dot(t) %}{% if t %}{% if t.logo %}<img class="logo-sm" src="{{ R }}{{ t.logo }}" alt="">{% else %}<span class="tdot" style="background:{{ t.color }}">{{ t.abbr[:3] }}</span>{% endif %}{% endif %}{% endmacro %}
+{% macro tlink(t) %}{% if t %}<a class="tlink" href="{{ R }}teams/{{ t.slug }}.html">{{ dot(t) }}{{ t.full }}</a>{% endif %}{% endmacro %}
+{% macro byline(a) %}<div class="byline"><span class="avatar">{{ a.author.name.split()[0][0] }}{{ a.author.name.split()[-1][0] }}</span><div><strong>{{ a.author.name }}</strong><br><small>{{ a.author.title }} · {{ a.date|date }}</small></div></div>{% endmacro %}
+{% macro card(a, big=false) %}<a class="card {{ 'card-big' if big }}" href="{{ R }}news/{{ a.slug }}.html">
+  <span class="kicker">{{ a.section }}</span>
+  <h3>{{ a.headline }}</h3>{% if big or a.dek %}<p class="dek">{{ a.dek }}</p>{% endif %}
+  <small class="meta">{{ a.author.name }} · {{ a.date|date("%b %-d") }}</small></a>{% endmacro %}
+{% macro scorecard(c) %}<a class="scorecard" href="{{ R }}games/{{ c.game_id }}.html">
+  <div class="sc-row {{ 'win' if c.ar > c.hr }}">{{ dot(c.away) }}<span class="sc-team">{{ c.away.full }}</span><span class="sc-r">{{ c.ar }}</span><span class="sc-he">{{ c.ah }} {{ c.ae }}</span></div>
+  <div class="sc-row {{ 'win' if c.hr > c.ar }}">{{ dot(c.home) }}<span class="sc-team">{{ c.home.full }}</span><span class="sc-r">{{ c.hr }}</span><span class="sc-he">{{ c.hh }} {{ c.he }}</span></div>
+  <div class="sc-foot">Final{% if c.innings > 9 %}/{{ c.innings }}{% endif %} · W: {{ c.wp }} · L: {{ c.lp }}{% if c.sv %} · SV: {{ c.sv }}{% endif %}</div>
+  {% if c.recap %}<div class="sc-recap">{{ c.recap.headline }}</div>{% endif %}
+</a>{% endmacro %}
+{% macro standings_table(g, compact=false) %}<table class="tbl standings"><thead><tr><th class="l">{{ g.sub }} {{ g.name }}</th><th>W</th><th>L</th><th>PCT</th><th>GB</th>{% if not compact %}<th>Home</th><th>Away</th><th>RS</th><th>RA</th><th>DIFF</th><th>L10</th><th>STRK</th>{% endif %}</tr></thead><tbody>
+{% for r in g.rows %}<tr class="{{ 'mine' if r.team_id == human }}"><td class="l">{{ tlink(r.team) }}</td><td>{{ r.w }}</td><td>{{ r.l }}</td><td>{{ r.pct|rate }}</td><td>{{ '-' if r.gb == 0 else r.gb|num(1) }}</td>
+{% if not compact %}<td>{{ r.home }}</td><td>{{ r.away }}</td><td>{{ r.rf }}</td><td>{{ r.ra }}</td><td class="{{ 'pos' if r.rd > 0 else 'neg' if r.rd < 0 }}">{{ '%+d'|format(r.rd) }}</td><td>{{ r.l10 }}</td><td>{{ r.streak }}</td>{% endif %}</tr>{% endfor %}
+</tbody></table>{% endmacro %}
+{% macro ranked(a) %}{% if a and a.entries %}<ol class="ranked">{% for e in a.entries %}<li><span class="rk">{{ e.rank }}{% if e.new %}<span class="mv new">NEW</span>{% elif e.move is defined and e.move is not none %}{% if e.move > 0 %}<span class="mv up">&#9650;{{ e.move }}</span>{% elif e.move < 0 %}<span class="mv down">&#9660;{{ -e.move }}</span>{% else %}<span class="mv same">&ndash;</span>{% endif %}{% endif %}</span><div>
+  <h4>{% set _pid = e.pid or e.player_id %}{% if _pid and e.player %}<a href="{{ R }}players/{{ _pid|int }}.html">{{ e.player }}</a>{% else %}{{ e.player or e.name or e.team or e.key }}{% endif %}{% if e.fv %} <span class="fvtag">FV {{ e.fv }}</span>{% endif %}{% if e.record %} <small>({{ e.record }}{% if e.run_diff is defined and e.run_diff is not none %}, {{ '%+d'|format(e.run_diff) }}{% endif %})</small>{% endif %}</h4>
+  <p class="facts">{% if e.position %}{{ e.position }}{% elif e.pos %}{{ e.pos }}{% endif %}{% if e.age %}, age {{ e.age }}{% endif %}{% if e.current_team %} · {{ e.current_team }}{% elif e.team and e.player %} · {{ e.team }}{% endif %}{% if e.organization %} · {{ e.organization }} ({{ e.affiliate }}){% endif %}
+  {% if e.projection %}<br><strong>Projection:</strong> {{ e.projection }}{% if e.best_fits %} · <strong>Fits:</strong> {{ e.best_fits|join(", ") }}{% endif %}{% endif %}
+  {% if e.scout %}<br><strong>{{ e.scout }}</strong>{% endif %}
+  {% if e.this_season %}<br>{{ e.this_season }}{% elif e.line %}<br>{{ e.line }}{% endif %}
+  {% if e.contract %}<br>{{ e.contract.salary_this_year }} this year, {{ e.contract.years_left_including_this_one }} yr left{% if e.suitors %} · <strong>Suitors:</strong> {{ e.suitors|map(attribute="team")|join(", ") }}{% endif %}{% endif %}
+  {% if e.last10 %}<br>Last 10: {{ e.last10 }} · {{ e.streak }}{% endif %}</p>
+  {% if e.blurb %}{{ e.blurb|md(R) }}{% endif %}</div></li>{% endfor %}</ol>{% endif %}{% endmacro %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block main %}
+<h1 class="page">{% if team %}{{ team.full }} transactions{% else %}Transaction Wire{% endif %}</h1>
+<p class="small">{% if team %}Every move by the {{ team.full }} organization this season, at every level.
+  <a href="{{ R }}transactions/index.html">League-wide wire</a> · <a href="{{ R }}teams/{{ team.slug }}.html">Team page</a>
+{% else %}Every move in the league, at every level. Bigger moves are marked <span class="wire-big">★</span>.{% endif %}</p>
+{% if not team %}<p class="wire-months">{% for mo in months %}{% if mo == month %}<b>{{ mlabel[mo] }}</b>{% else %}<a href="{{ R }}transactions/{{ mo }}.html">{{ mlabel[mo] }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<div class="wire-filters">
+  <label>Type <select id="wf-type"><option value="">All types</option>{% for k, v in types %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+  {% if not team %}<label>Team <select id="wf-team"><option value="">All teams</option>{% for g in nav_teams %}<optgroup label="{{ g.name }}">{% for t in g.teams %}<option value="{{ t.team_id }}">{{ t.full }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>{% endif %}
+  <label><input type="checkbox" id="wf-big"> Big moves only</label>
+  <label><input type="checkbox" id="wf-minor"> Include minor-league moves</label>
+  <span class="small muted" id="wf-count"></span>
+</div>
+<table class="tbl wire"><tbody>
+{% set ns = namespace(d=None) %}
+{% for r in rows %}
+{% if r.date != ns.d %}{% set ns.d = r.date %}<tr class="wire-day" data-day="{{ r.date }}"><th colspan="3" class="l">{{ r.date|dt("%A, %B %-d, %Y") }}</th></tr>{% endif %}
+<tr class="wire-row g-{{ r.grade }}" data-kind="{{ r.kind }}" data-grade="{{ r.grade }}" data-day="{{ r.date }}" data-teams="{{ r.org or '' }}{% for o in r.others %},{{ o.team_id }}{% endfor %}">
+  <td class="l wire-team">{% if r.team %}{{ m.tlink(r.team) }}{% endif %}</td>
+  <td class="l"><span class="pill wire-kind k-{{ r.kind }}">{{ r.label }}</span></td>
+  <td class="l">{% if r.grade == 'big' %}<span class="wire-big" title="Big move">★</span> {% endif %}{{ r.pre }}{% if r.name %}<a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a>{% endif %}{{ r.post }}{% if r.article %} <a class="small" href="{{ R }}news/{{ r.article }}.html">Story →</a>{% endif %}{% if r.via == 'dump' %} <small class="muted" title="Worked out from OOTP's data dump. OOTP's next reports will have the official wording.">· {% if r.between %}sometime {{ r.between }}, {% endif %}from data dump</small>{% endif %}</td>
+</tr>
+{% else %}<tr><td>No transactions on file.</td></tr>{% endfor %}
+</tbody></table>
+<script>
+(function(){
+  var q = function(id){ return document.getElementById(id); };
+  var type = q("wf-type"), team = q("wf-team"), big = q("wf-big"), minor = q("wf-minor"), count = q("wf-count");
+  var h = new URLSearchParams(location.hash.slice(1));
+  if (team && h.get("team")) team.value = h.get("team");
+  if (h.get("type")) type.value = h.get("type");
+  function apply(){
+    var shown = {}, n = 0;
+    document.querySelectorAll("tr.wire-row").forEach(function(tr){
+      var ok = (!type.value || tr.dataset.kind === type.value)
+        && (!team || !team.value || ("," + tr.dataset.teams + ",").indexOf("," + team.value + ",") >= 0)
+        && (!big.checked || tr.dataset.grade === "big")
+        && (minor.checked || tr.dataset.grade !== "minor");
+      tr.hidden = !ok;
+      if (ok) { shown[tr.dataset.day] = 1; n++; }
+    });
+    document.querySelectorAll("tr.wire-day").forEach(function(tr){ tr.hidden = !shown[tr.dataset.day]; });
+    count.textContent = n + (n === 1 ? " move" : " moves");
+  }
+  [type, team, big, minor].forEach(function(el){ if (el) el.addEventListener("change", apply); });
+  apply();
+})();
+</script>
+{% endblock %}

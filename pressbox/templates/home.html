@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block main %}
+<div class="home">
+  <section class="lead-col">
+    {% if lead %}<a class="hero" href="{{ R }}news/{{ lead.slug }}.html"><span class="kicker">{{ lead.section }}</span><h1>{{ lead.headline }}</h1><p class="dek">{{ lead.dek }}</p><small class="meta">By {{ lead.author.name }} · {{ lead.date|date }}</small></a>{% endif %}
+    <div class="grid">{% for a in headlines[:8] %}{{ m.card(a) }}{% endfor %}</div>
+    {% if headlines|length > 8 %}<h2 class="sec">More headlines</h2><ul class="hl-list">{% for a in headlines[8:] %}<li><a href="{{ R }}news/{{ a.slug }}.html">{{ a.headline }}</a> <small>{{ a.section }}</small></li>{% endfor %}</ul>{% endif %}
+  </section>
+  <aside class="side-col">
+    <div class="box" id="fav-box" hidden><h2 class="sec"><span id="fav-name">My team</span> <a id="fav-all" href="#">All</a></h2><ul class="hl-list" id="fav-list"></ul></div>
+    <script type="application/json" id="team-headlines">{{ team_headlines|tojson }}</script>
+    {% if ticker %}<div class="box"><h2 class="sec">Latest scores <a href="{{ R }}scores/index.html">All</a></h2>{% for c in ticker[:6] %}{{ m.scorecard(c) }}{% endfor %}</div>{% endif %}
+    {% if wire %}<div class="box"><h2 class="sec">Transaction wire <a href="{{ R }}transactions/index.html">All moves</a></h2><ul class="hl-list wire-box">{% for r in wire %}<li><small class="muted">{{ r.date|dt("%-m/%-d") }}</small> {% if r.team %}<b>{{ r.team.abbr }}</b> {% endif %}<span class="pill wire-kind k-{{ r.kind }}">{{ r.label }}</span> {% if r.article %}<a href="{{ R }}news/{{ r.article }}.html">{{ r.text }}</a>{% else %}{{ r.pre }}{% if r.name %}<a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a>{% endif %}{{ r.post }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+    {% if rumors %}<div class="box"><h2 class="sec">Hot Stove <a href="{{ R }}hot-stove.html">More</a></h2><ul class="hl-list">{% for a in rumors %}<li><a href="{{ R }}news/{{ a.slug }}.html">{{ a.headline }}</a></li>{% endfor %}</ul></div>{% endif %}
+    <div class="box"><h2 class="sec">Standings <a href="{{ R }}standings.html">Full</a></h2>{% for g in standings %}{{ m.standings_table(g, compact=true) }}{% endfor %}</div>
+    {% if leaders %}<div class="box"><h2 class="sec">Leaders <a href="{{ R }}stats.html">All</a></h2>{% for c in leaders %}<h5>{{ c.label }}</h5><ol class="leaders">{% for r in c.rows %}<li><a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a> <small>{{ r.team.abbr }}</small><b>{{ r.val }}</b></li>{% endfor %}</ol>{% endfor %}</div>{% endif %}
+  </aside>
+</div>{% endblock %}

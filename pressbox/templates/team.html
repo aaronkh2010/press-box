@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block main %}
+<div class="teamhead" style="--tc: {{ t.color }}">{% if t.logo %}<img class="logo-lg" src="{{ R }}{{ t.logo }}" alt="">{% endif %}
+  <div><h1>{{ t.full }}</h1>{% if rec %}<p>{{ rec.w }}-{{ rec.l }} · {{ '1st' if rec.gb == 0 else rec.gb|num(1) ~ ' GB' }} · Run diff {{ '%+d'|format(rec.rd) }} · L10 {{ rec.l10 }} · {{ rec.streak }}</p>{% endif %}
+  {% if writer %}<p class="small">Beat writer: <strong>{{ writer.name }}</strong></p>{% endif %}</div></div>
+<div class="home">
+<section class="lead-col">
+  {% if articles %}<h2 class="sec">Latest {{ t.nickname }} news <a href="{{ R }}news/team/{{ t.slug }}.html">All {{ n_articles }}</a></h2><div class="grid">{% for a in articles[:6] %}{{ m.card(a) }}{% endfor %}</div>{% endif %}
+  <h2 class="sec">Batting</h2>
+  <div class="scroll"><table class="tbl"><thead><tr><th class="l">Player</th><th>POS</th><th>G</th><th>PA</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th><th>HR</th><th>RBI</th><th>R</th><th>SB</th>{% if bat and bat[0].war is defined %}<th>WAR</th>{% endif %}</tr></thead><tbody>
+  {% for b in bat %}<tr><td class="l"><a href="{{ R }}players/{{ b.player_id }}.html">{{ b.name }}</a></td><td>{{ b.pos }}</td><td>{{ b.g|int }}</td><td>{{ b.pa|int }}</td><td>{{ b.avg|rate }}</td><td>{{ b.obp|rate }}</td><td>{{ b.slg|rate }}</td><td>{{ b.ops|rate }}</td><td>{{ b.hr|int }}</td><td>{{ b.rbi|int }}</td><td>{{ b.r|int }}</td><td>{{ b.sb|int }}</td>{% if b.war is defined %}<td>{{ b.war|num(1) }}</td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+  <h2 class="sec">Pitching</h2>
+  <div class="scroll"><table class="tbl"><thead><tr><th class="l">Player</th><th>G</th><th>GS</th><th>W-L</th><th>SV</th><th>IP</th><th>ERA</th><th>WHIP</th><th>K</th><th>BB</th><th>FIP</th>{% if pit and pit[0].war is defined %}<th>WAR</th>{% endif %}</tr></thead><tbody>
+  {% for p in pit %}<tr><td class="l"><a href="{{ R }}players/{{ p.player_id }}.html">{{ p.name }}</a></td><td>{{ p.g|int }}</td><td>{{ p.gs|int }}</td><td>{{ p.w|int }}-{{ p.l|int }}</td><td>{{ p.s|int }}</td><td>{{ p.ipd }}</td><td>{{ p.era|era }}</td><td>{{ p.whip|num(2) }}</td><td>{{ p.k|int }}</td><td>{{ p.bb|int }}</td><td>{{ p.fip|era }}</td>{% if p.war is defined %}<td>{{ p.war|num(1) }}</td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% if contracts %}<h2 class="sec">Payroll · {{ payroll|money }}</h2>
+  <div class="scroll"><table class="tbl"><thead><tr><th class="l">Player</th><th>POS</th><th>Age</th><th>{{ league.season }}</th><th>Yrs left</th><th>Remaining</th><th></th></tr></thead><tbody>
+  {% for c in contracts %}<tr><td class="l"><a href="{{ R }}players/{{ c.player_id }}.html">{{ c.name }}</a></td><td>{{ c.pos }}</td><td>{{ c.age|num }}</td><td>{{ c.salary|money }}</td><td>{{ c.years_left }}</td><td>{{ c.total_left|money }}</td><td>{% if c.no_trade %}<span class="pill">NTC</span>{% endif %}{% if c.years_left <= 1 %}<span class="pill pill-r">Final yr</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+<aside class="side-col">
+  {% if results %}<div class="box"><h2 class="sec">Recent results</h2><ul class="results">{% for r in results %}<li><a href="{{ R }}games/{{ r.g }}.html"><span class="{{ 'W' if r.won else 'L' }}">{{ 'W' if r.won else 'L' }}</span> {{ r.date|dt("%-m/%-d") }} {{ 'vs' if r.home else '@' }} {{ r.opp.abbr }} <b>{{ r.score }}</b></a></li>{% endfor %}</ul></div>{% endif %}
+  {% if upcoming %}<div class="box"><h2 class="sec">Upcoming</h2><ul class="results">{% for u in upcoming %}<li>{{ u.date|dt("%a %-m/%-d") }} {{ 'vs' if u.home else '@' }} {{ m.tlink(u.opp) }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if moves %}<div class="box"><h2 class="sec">Transactions <a href="{{ R }}transactions/team/{{ t.slug }}.html">All</a></h2><ul class="results wire-box">{% for r in moves %}<li><small class="muted">{{ r.date|dt("%-m/%-d") }}</small> <span class="pill wire-kind k-{{ r.kind }}">{{ r.label }}</span> {% if r.grade == 'big' %}<span class="wire-big">★</span> {% endif %}{{ r.pre }}{% if r.name %}<a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a>{% endif %}{{ r.post }}{% if r.article %} <a class="small" href="{{ R }}news/{{ r.article }}.html">Story →</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+  {% if injuries %}<div class="box"><h2 class="sec">Injuries</h2><ul class="results">{% for i in injuries %}<li><a href="{{ R }}players/{{ i.player_id }}.html">{{ i.name }}</a> <small>{{ i.pos }} · {{ i.il }}{% if i.days_out and i.days_out == i.days_out and i.days_out > 0 %} · ~{{ i.days_out|int }} days{% endif %}</small></li>{% endfor %}</ul></div>{% endif %}
+  {% if prospects %}<div class="box"><h2 class="sec">Top prospects</h2><ol class="leaders">{% for p in prospects %}<li><a href="{{ R }}players/{{ p.player_id }}.html">{{ p.name }}</a> <small>{{ p.pos }}, {{ p.age|num }}{% if p.fv %} · <span class="fvtag">FV {{ p.fv }}</span>{% endif %}{% if p.level_name %} · {{ p.level_name }}{% endif %}</small>{% if p.line %}<br><small class="muted">{{ p.line }}</small>{% endif %}</li>{% endfor %}</ol></div>{% endif %}
+</aside></div>{% endblock %}

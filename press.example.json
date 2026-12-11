@@ -1,0 +1,11 @@
+{
+  "site_name": "Halo Herald",
+  "writing": "templates",
+  "model": "claude-opus-5-5",
+  "max_articles": 25,
+  "allow_quotes": false,
+  "staff": {
+    "LAA": {"name": "Your Name Here"},
+    "insider": {"name": "A. Source"}
+  }
+}

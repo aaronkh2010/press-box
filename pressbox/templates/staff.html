@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">Our Staff</h1>
+<p class="lede">The writers are fictional, generated for this league. Rename them in press.json.</p>
+<h2 class="sec">National</h2><div class="teamgrid">{% for w in national %}<div class="box"><h4>{{ w.name }}</h4><p class="small"><b>{{ w.title }}</b><br>{{ w.style }}</p></div>{% endfor %}</div>
+<h2 class="sec">Beat writers</h2><div class="teamgrid">{% for w in beat %}<div class="box"><h4>{{ w.name }}</h4><p class="small">{{ m.tlink(w.team) }}<br>{{ w.style }}</p></div>{% endfor %}</div>{% endblock %}

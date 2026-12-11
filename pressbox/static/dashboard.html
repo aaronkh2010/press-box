@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Press Box</title>
+<style>
+body { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; background: #f4f5f7; margin: 0; color: #111; }
+header { background: #0b1f3a; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+header b { font-size: 20px; } header a { color: #fff; text-decoration: none; }
+main { max-width: 820px; margin: 24px auto 60px; padding: 0 16px; }
+h2 { margin: 28px 0 8px; font-size: 18px; }
+.card { background: #fff; border-radius: 10px; padding: 14px 18px; margin: 10px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.save { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.save h3 { margin: 0 0 3px; font-size: 17px; } .save p { margin: 2px 0; color: #555; font-size: 13px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-left: 6px; vertical-align: 2px; }
+.ready { background: #e3f4e8; color: #16653a; } .needs_reports { background: #fff3d6; color: #8a5a00; }
+.building, .queued, .waiting { background: #e6eefb; color: #1d3b6b; } .skipped { background: #eee; color: #555; }
+button, .open, select, input[type=text], input[type=password] { font: inherit; font-size: 13px; border: 1px solid #c9ced6; background: #fff;
+  border-radius: 7px; padding: 7px 10px; color: #0b1f3a; }
+button, .open { font-weight: 600; cursor: pointer; text-decoration: none; margin: 2px 0 2px 6px; display: inline-block; }
+button.primary, .open { background: #c8102e; border-color: #c8102e; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 10px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.row label { min-width: 170px; font-size: 14px; font-weight: 600; }
+.row input[type=text], .row input[type=password] { flex: 1; min-width: 220px; }
+.note { color: #666; font-size: 13px; line-height: 1.45; } .err { color: #b00020; font-size: 13px; }
+.opts { margin-top: 6px; font-size: 13px; } .opts select { margin-left: 4px; }
+details summary { cursor: pointer; font-weight: 600; }
+ol li { margin: 6px 0; line-height: 1.45; font-size: 14px; }
+</style></head><body>
+<header><b><a href="index.html">Press Box</a></b><span><button id="quit" style="display:none">Quit Press Box</button></span></header>
+<main>
+<div class="card" id="intro"><b>Press Box picks up every OOTP save on this computer by itself.</b>
+<ol><li>In OOTP, open a save and go to <b>Create Reports &amp; FTP Upload</b>, then click <b>Create Reports</b> once.</li>
+<li>Within a few minutes its site is built (or click <b>Build now</b>). After that it updates after every sim day while Press Box is running.</li></ol>
+<p class="note">Optional but recommended: in OOTP, <b>Game Settings &gt; Database tools &gt; Dump league data (MS Access format)</b> now and then adds contracts, ratings and the draft to the coverage.</p></div>
+
+<h2>Your saves</h2>
+<div id="list"><p class="note">Looking for saves...</p></div>
+<p class="err" id="err"></p>
+
+<h2>Put your site online</h2>
+<div class="card">
+<p class="note">Publishes your chosen saves to a free website on <b>GitHub Pages</b>. You need a free GitHub account and an access token:
+see <b>PUBLISHING.md</b> in the download for a step-by-step guide. Press Box uploads only what changed since the last time.</p>
+<div class="row"><label for="gh_token">GitHub token</label><input type="password" id="gh_token" placeholder="paste a token (starts with ghp_)" autocomplete="off"></div>
+<div class="row"><label for="gh_repo">Repository name</label><input type="text" id="gh_repo" placeholder="ootp-press-box"></div>
+<div class="row"><label></label><span class="note"><input type="checkbox" id="pub_auto"> Publish automatically after each update (at most every <input type="text" id="pub_every" style="width:44px"> minutes)</span></div>
+<div class="row"><label></label><span class="note"><input type="checkbox" id="pub_images"> Include team logos and player photos from OOTP (they may be licensed artwork; off by default)</span></div>
+<div class="row"><label></label><button class="primary" id="savepub">Save</button><button id="pubnow">Publish now</button></div>
+<p class="note" id="pubstatus"></p>
+</div>
+
+<h2>Settings</h2>
+<div class="card">
+<div class="row"><label for="writing">Article writing</label><select id="writing"><option value="templates">Templates (free, offline)</option><option value="ai">Claude AI (needs an API key; costs money)</option></select></div>
+<div class="row" id="keyrow"><label for="api_key">Anthropic API key</label><input type="password" id="api_key" placeholder="sk-ant-..." autocomplete="off"></div>
+<div class="row"><label for="folders">Extra OOTP folders</label><input type="text" id="folders" placeholder="only if your saves aren't found: a saved_games folder; separate several with ;"></div>
+<div class="row"><label></label><span class="note"><input type="checkbox" id="login"> Start Press Box when I log in, so sites keep updating</span></div>
+<div class="row"><label></label><button class="primary" id="saveset">Save settings</button></div>
+<p class="note" id="setstatus"></p>
+<p class="note" id="where"></p>
+</div>
+</main>
+<script>
+var LABEL = {ready: "Ready", needs_reports: "Needs reports", building: "Building now", queued: "Build requested",
+             waiting: "Building soon", skipped: "Skipped"};
+var WHAT = {needs_reports: "Waiting for OOTP's reports: open this save in OOTP and click Create Reports once.",
+            building: "Building the site now. The first build of a full league takes several minutes.",
+            queued: "Starting the build...", waiting: "Reports found. The site will be built within a few minutes.",
+            skipped: "Left out of updates."};
+var teams = {}, settings = {}, busy = false, lastKey = null;
+function esc(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
+function api(path, body) {
+  var o = body === undefined ? {cache: "no-store"} : {method: "POST", headers: {"Content-Type": "application/json", "X-PressBox": "1"}, body: JSON.stringify(body)};
+  return fetch("api/" + path, o).then(function (r) { return r.json(); });
+}
+function render(data) {
+  var el = document.getElementById("list");
+  if (!data.saves.length) { el.innerHTML = '<div class="card note">No OOTP saves found yet. Start a game in OOTP and it shows up here. If you keep saves somewhere unusual, add the folder under Settings.</div>'; return; }
+  var ae = document.activeElement;
+  if (busy || (ae && ae.tagName === "SELECT" && el.contains(ae))) return;
+  var key = JSON.stringify([data.saves, teams, (settings.publish || {}).saves]);
+  if (key === lastKey) return;
+  lastKey = key;
+  var pub = (settings.publish || {}).saves || [];
+  el.innerHTML = data.saves.map(function (s) {
+    var info = s.state === "ready" ? ("Up to date" + (s.through ? " through " + esc(s.through) : "")) : esc(WHAT[s.state] || "");
+    var btns = "";
+    if (s.built) btns += '<a class="open" href="' + esc(s.slug) + '/index.html">Open site</a>';
+    if (s.state === "skipped") btns += '<button data-act="include" data-name="' + esc(s.name) + '">Include</button>';
+    else {
+      if (s.reports && s.state !== "building" && s.state !== "queued")
+        btns += '<button data-act="build" data-name="' + esc(s.name) + '">' + (s.built ? "Rebuild now" : "Build now") + '</button>';
+      btns += '<button data-act="exclude" data-name="' + esc(s.name) + '">Skip</button>';
+    }
+    var opts = "";
+    if (s.built) {
+      var tl = teams[s.name];
+      opts = '<div class="opts">Favorite team: ' + (tl ? '<select data-team="' + esc(s.name) + '"><option value="none">None (league-wide)</option>' +
+        tl.teams.map(function (t) { return '<option' + (t === tl.current ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>'
+        : '<a href="#" data-loadteams="' + esc(s.name) + '">' + (s.team ? esc(s.team) : "none") + ' (change)</a>') +
+        ' &nbsp; <label><input type="checkbox" data-pub="' + esc(s.slug) + '"' + (pub.indexOf(s.slug) >= 0 ? " checked" : "") + '> Publish online</label></div>';
+    }
+    return '<div class="card save"><div><h3>' + esc(s.name) + '<span class="tag ' + s.state + '">' + LABEL[s.state] + '</span></h3><p>OOTP ' + esc(s.version) +
+      (s.last_played ? " · last played " + esc(s.last_played) : "") + '</p><p>' + info + '</p>' + opts + '</div><div>' + btns + '</div></div>';
+  }).join("");
+}
+function load() {
+  api("saves").then(function (d) { document.getElementById("err").textContent = d.error || ""; if (d.saves) render(d); })
+    .catch(function () { document.getElementById("list").innerHTML = '<div class="card note">Press Box isn\'t running. Start it again (open the Press Box app), then reload this page.</div>'; });
+}
+function loadSettings() {
+  return api("settings").then(function (s) {
+    settings = s;
+    document.getElementById("writing").value = s.writing || "templates";
+    document.getElementById("api_key").placeholder = s.api_key_set ? "saved (type to replace)" : "sk-ant-...";
+    document.getElementById("folders").value = (s.ootp_folders || []).join("; ");
+    document.getElementById("login").checked = !!s.start_at_login;
+    document.getElementById("login").disabled = !s.can_start_at_login;
+    var p = s.publish || {};
+    document.getElementById("gh_token").placeholder = p.token_set ? "saved (type to replace)" : "paste a token (starts with ghp_)";
+    document.getElementById("gh_repo").value = p.repo || "";
+    document.getElementById("pub_auto").checked = !!p.auto;
+    document.getElementById("pub_every").value = p.every_minutes || 30;
+    document.getElementById("pub_images").checked = !!p.images;
+    document.getElementById("quit").style.display = s.app ? "" : "none";
+    document.getElementById("where").textContent = s.home ? "Press Box keeps its files in " + s.home : "";
+    showPub(s.publish_status);
+  });
+}
+function showPub(st) {
+  var el = document.getElementById("pubstatus"); if (!st) { el.textContent = ""; return; }
+  el.innerHTML = esc(st.message || "") + (st.url ? ' <a href="' + esc(st.url) + '" target="_blank">' + esc(st.url) + '</a>' : "");
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("button[data-act]");
+  if (b) {
+    b.disabled = true;
+    api(b.dataset.act, {name: b.dataset.name}).then(function (d) { document.getElementById("err").textContent = d.error || ""; if (d.saves) render(d); })
+      .catch(function () { b.disabled = false; });
+    return;
+  }
+  var a = e.target.closest("a[data-loadteams]");
+  if (a) {
+    e.preventDefault();
+    api("teams?name=" + encodeURIComponent(a.dataset.loadteams)).then(function (d) {
+      if (d.error) { document.getElementById("err").textContent = d.error; return; }
+      teams[a.dataset.loadteams] = d; load();
+    });
+  }
+});
+document.addEventListener("change", function (e) {
+  var t = e.target;
+  if (t.dataset.team) {
+    busy = true;
+    api("save-settings", {name: t.dataset.team, my_team: t.value}).then(function (d) {
+      busy = false; document.getElementById("err").textContent = d.error || "Saved. The site rebuilds with the new favorite team in a moment.";
+      if (teams[t.dataset.team]) teams[t.dataset.team].current = t.value;
+    });
+  } else if (t.dataset.pub) {
+    var list = ((settings.publish || {}).saves || []).filter(function (x) { return x !== t.dataset.pub; });
+    if (t.checked) list.push(t.dataset.pub);
+    api("settings", {publish: {saves: list}}).then(loadSettings);
+  } else if (t.id === "writing") {
+    document.getElementById("keyrow").style.opacity = t.value === "ai" ? 1 : .5;
+  }
+});
+document.getElementById("saveset").onclick = function () {
+  var body = {writing: document.getElementById("writing").value, start_at_login: document.getElementById("login").checked,
+              ootp_folders: document.getElementById("folders").value.split(";").map(function (x) { return x.trim(); }).filter(Boolean)};
+  var k = document.getElementById("api_key").value.trim(); if (k) body.api_key = k;
+  api("settings", body).then(function (d) {
+    document.getElementById("setstatus").textContent = d.error || "Saved.";
+    document.getElementById("api_key").value = ""; loadSettings();
+  });
+};
+document.getElementById("savepub").onclick = function () {
+  var p = {repo: document.getElementById("gh_repo").value.trim(), auto: document.getElementById("pub_auto").checked,
+           images: document.getElementById("pub_images").checked, every_minutes: parseInt(document.getElementById("pub_every").value, 10) || 30};
+  var t = document.getElementById("gh_token").value.trim(); if (t) p.token = t;
+  api("settings", {publish: p}).then(function (d) {
+    document.getElementById("pubstatus").textContent = d.error || "Saved."; document.getElementById("gh_token").value = ""; loadSettings();
+  });
+};
+document.getElementById("pubnow").onclick = function () {
+  this.disabled = true; var self = this;
+  api("publish", {}).then(function (d) { showPub(d); setTimeout(function () { self.disabled = false; }, 3000); });
+};
+document.getElementById("quit").onclick = function () {
+  if (!confirm("Quit Press Box? Sites stop updating until you open it again.")) return;
+  api("quit", {}).then(function () { document.body.innerHTML = '<main><div class="card">Press Box has quit. Open the Press Box app to start it again.</div></main>'; });
+};
+loadSettings().then(load); setInterval(load, 5000);
+setInterval(function () { api("publish-status").then(showPub).catch(function () {}); }, 4000);
+</script></body></html>

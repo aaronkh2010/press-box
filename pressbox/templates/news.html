@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">News</h1>
+<div class="filters" id="news-filters">
+  <label>Team <select id="f-team"><option value="">All teams</option><option value="fav">★ My team</option>
+    {% for g in nav_teams %}<optgroup label="{{ g.name }}">{% for t in g.teams %}<option value="{{ t.team_id }}">{{ t.full }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+  <label>Section <select id="f-section"><option value="">All sections</option>{% for s in section_names %}<option>{{ s }}</option>{% endfor %}</select></label>
+  <label>Sort <select id="f-sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="top">Biggest stories</option></select></label>
+  <span class="count" id="f-count">{{ articles|length }} articles</span>
+</div>
+<ul class="archive" id="archive">{% for a in articles %}<li data-teams=",{{ (a.teams or [])|join(',') }}," data-section="{{ a.section }}" data-date="{{ a.date }}" data-pri="{{ '%.2f'|format(a.priority or 0) }}">
+  <span class="kicker">{{ a.section }}</span><a href="{{ R }}news/{{ a.slug }}.html">{{ a.headline }}</a>
+  {% if a.dek %}<p class="dek">{{ a.dek }}</p>{% endif %}<small class="meta">{% for tid in (a.teams or [])[:3] %}{{ m.dot(T(tid)) }}{% endfor %} {{ a.author.name }} · {{ a.date|date("%b %-d, %Y") }}</small></li>{% endfor %}</ul>
+<button class="more" id="f-more">Show more</button>
+<noscript><style>#archive li{display:block!important}#f-more,#news-filters{display:none}</style></noscript>
+{% endblock %}
