@@ -7,6 +7,12 @@ page for every team and player. It updates itself after every sim day, and you c
 
 Works with OOTP on **Windows** and **macOS** (Steam, the OOTP website and the Mac App Store versions).
 
+**Built for OOTP 26.** Everything here was developed and tested against OOTP 26 saves. **OOTP 27** saves are found
+and built the same way: its HTML reports use the same layout as 26's (wider tables, plus a batters-faced column in
+box scores, which Press Box reads by column name), so they should work, but they haven't been tested with a real
+OOTP 27 league yet. If something looks wrong with a 27 save, please open an issue. Older versions (OOTP 24, 25) may
+work but aren't supported.
+
 ## Download and install
 
 1. Download the zip for your computer from the [Releases page](../../releases/latest):
@@ -101,7 +107,12 @@ Articles explain what happened, the way MLB.com features do:
 
 ## xStats (expected stats)
 
-OOTP's reports have no exit velocity or launch angle, so Press Box builds expected stats from the box score. It keeps what a player controls and what stabilizes fast (strikeouts, walks, most of his home-run rate). It regresses what's noisy, hits on balls in play and extra-base hits, toward the player's own career rate and the league rate, weighted by sample size.
+> **OOTP 26 note.** OOTP 26 has no expected stats of its own, so Press Box computes them. OOTP 27 added its own
+> xStats in the game, but its HTML report templates don't include them, so OOTP 27 saves get Press Box's
+> numbers too. They're built differently (no batted-ball data, see below), so they won't match the xStats you see
+> inside OOTP 27.
+
+OOTP 26's reports have no exit velocity or launch angle, so Press Box builds expected stats from the box score. It keeps what a player controls and what stabilizes fast (strikeouts, walks, most of his home-run rate). It regresses what's noisy, hits on balls in play and extra-base hits, toward the player's own career rate and the league rate, weighted by sample size.
 
 - Hitters: xBA, xOBP, xSLG and xwOBA, compared with actual wOBA and BABIP.
 - Pitchers: FIP (scaled to this league), xFIP (home runs regressed to the league rate) and xERA (expected hits, walks and homers turned into runs with Base Runs, calibrated to the league).

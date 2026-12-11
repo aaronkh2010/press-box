@@ -102,7 +102,7 @@ def _extra_dirs() -> List[str]:
 
 
 def _bases() -> List[Path]:
-    """Every OOTP data folder ("OOTP Baseball 26") on this machine."""
+    """Every OOTP data folder ("OOTP Baseball 26", "OOTP Baseball 27", ...) on this machine."""
     found = []
     pats = [str(HOME / pat) for pat in BASE_PATTERNS]
     pats += [str(d / "Out of the Park Developments" / "OOTP Baseball *") for d in _documents_dirs()]
