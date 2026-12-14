@@ -398,33 +398,39 @@ class MoreStories:
         return self._lmt[pid]
 
     def spotlights(self) -> List:
-        """Player features: the league's best seasons, plus your team's key players."""
+        """Player features, only for seasons worth one: an All-Star pace or better league-wide (MVP/Cy Young pace
+        for the very top), and a strong season on your own team. In season they wait until a month of games is in."""
         L = self.L
-        n = int(self.cfg.get("spotlights", 12))
+        off = self.is_offseason()
+        st = getattr(self, "standings", None)
+        games = int((st.w + st.l).max()) if st is not None and len(st) else 0
+        if not off and games < 25:
+            return []
+        scale = 162 / max(games, 1) if not off else 162 / max(games, 162)
+        n = int(self.cfg.get("spotlights", 8))
+        pit_ids = set(self.pit[self.pit.outs > 0].player_id) if len(self.pit) and "outs" in self.pit else set()
         rows = []
         for kind, df in (("bat", self.bat), ("pit", self.pit)):
-            if len(df) and "war" in df:
-                d = df[df.team_id.isin(L.team_ids)]
-                for _, r in d.sort_values("war", ascending=False).head(n).iterrows():
-                    rows.append((float(r.war), kind, r))
-                for _, r in d[d.team_id == self.my].sort_values("war", ascending=False).head(3).iterrows():
-                    rows.append((float(r.war) + 100, kind, r))
-        # and every club's best player, so each team gets a feature each month
-        best = {}
-        for kind, df in (("bat", self.bat), ("pit", self.pit)):
-            if len(df) and "war" in df:
-                d = df[df.team_id.isin(L.team_ids)]
-                for _, r in d.sort_values("war", ascending=False).drop_duplicates("team_id").iterrows():
-                    t = int(r.team_id)
-                    if t not in best or float(r.war) > best[t][0]:
-                        best[t] = (float(r.war), kind, r)
-        rows += list(best.values())
+            if not len(df) or "war" not in df:
+                continue
+            d = df[df.team_id.isin(L.team_ids)]
+            if kind == "bat" and pit_ids:  # pitchers who bat in NL parks are featured for their pitching
+                d = d[~d.player_id.isin(pit_ids) | (d.pa >= 100)]
+            d = d.assign(pace=d.war * scale)
+            for _, r in d[d.pace >= 5.0].sort_values("war", ascending=False).head(n).iterrows():
+                rows.append((float(r.war), kind, r))
+            for _, r in d[(d.team_id == self.my) & (d.pace >= 3.5)].sort_values("war", ascending=False).head(2).iterrows():
+                rows.append((float(r.war) + 100, kind, r))
         seen, out = set(), []
-        off = self.is_offseason()
+        league_wide = 0
         for war, kind, r in sorted(rows, key=lambda x: -x[0]):
             pid = int(r.player_id)
             if pid in seen:
                 continue
+            if war < 100:  # not your team's: only the handful of best seasons
+                if league_wide >= int(self.cfg.get("spotlights_league", 5)):
+                    continue
+                league_wide += 1
             seen.add(pid)
             line = self.bat_line(r) if kind == "bat" else self.pit_line(r)
             p = L.player(pid) or {}

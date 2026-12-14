@@ -423,8 +423,12 @@ def _career_timeline(doc, pid) -> list:
 
 
 # ----------------------------------------------------------------------------- box scores (run in a pool)
-def _notes(td, batters: dict):
-    """Doubles/triples/HR/SB/etc. from a box score's notes cell. Returns {player_id: {stat: n}}."""
+HR_NOTE = re.compile(r"\(\s*\d+,\s*(\d+)\w*\s+Inning\s+off\s+([^,]+),\s*(\d)\s+on,\s*(\d)\s+outs?\)", re.I)
+
+
+def _notes(td, batters: dict, hrs: list = None):
+    """Doubles/triples/HR/SB/etc. from a box score's notes cell. Returns {player_id: {stat: n}}.
+    hrs, if given, collects each home run's inning, runners on, outs and pitcher ("(2, 9th Inning off B. Duensing, 0 on, 0 outs)")."""
     labels = {"doubles": "d", "triples": "t", "home runs": "hr", "stolen bases": "sb", "caught stealing": "cs",
               "sac fly": "sf", "sac flies": "sf", "sacrifice flies": "sf", "sac bunt": "sh", "sacrifice hits": "sh",
               "sac bunts": "sh", "hit by pitch": "hp", "gidp": "gdp", "intentional walks": "ibb"}
@@ -438,6 +442,10 @@ def _notes(td, batters: dict):
             if m and m.group(1) == "player":
                 mm = re.match(r"\s*(\d+)\b", el.tail or "")
                 stats[int(m.group(2))][cur] += int(mm.group(1)) if mm else 1
+                if cur == "hr" and hrs is not None:
+                    for h in HR_NOTE.finditer(el.tail or ""):
+                        hrs.append(dict(player_id=int(m.group(2)), inning=int(h.group(1)), pitcher=clean(h.group(2)),
+                                        runners_on=int(h.group(3)), outs=int(h.group(4))))
     return stats
 
 
@@ -478,6 +486,7 @@ def parse_box(path: str, name_to_team: dict) -> Optional[dict]:
     bat_tables = [t for t in tables if rows_of(t) and "AB" in [clean(c.text_content()) for c in rows_of(t)[0]]]
     pit_tables = [t for t in tables if rows_of(t) and "IP" in [clean(c.text_content()) for c in rows_of(t)[0]]]
     bat, pit = [], []
+    hrs = []
     names = {}
     for t in bat_tables[:2] + pit_tables[:2]:
         for a in t.xpath(".//a[contains(@href,'player_')]"):
@@ -504,9 +513,11 @@ def parse_box(path: str, name_to_team: dict) -> Optional[dict]:
                               d=0, t=0, hr=0, sb=0, cs=0, sf=0, sh=0, hp=0, gdp=0, ibb=0)
         notes = t.xpath("following::table[not(contains(@class,'data'))][1]")
         if notes:
-            for pid, st in _notes(notes[0], lines).items():
+            hr_here = []
+            for pid, st in _notes(notes[0], lines, hr_here).items():
                 if pid in lines:
                     lines[pid].update(st)
+            hrs += [dict(h, game_id=gid, team_id=tid) for h in hr_here]
         for l in lines.values():
             l["pa"] = l["ab"] + l["bb"] + l["hp"] + l["sf"] + l["sh"]
         bat += lines.values()
@@ -560,7 +571,7 @@ def parse_box(path: str, name_to_team: dict) -> Optional[dict]:
                   save_pitcher=dec.get("save_pitcher", 0), recap_title=recap_title, recap_text=recap_body),
         score=[dict(game_id=gid, team=side_i, inning=i + 1, score=(int(x) if x.isdigit() else None))
                for side_i, side in ((0, "away"), (1, "home")) for i, x in enumerate(line[side]["innings"]) if x != ""],
-        bat=bat, pit=pit, names=names,
+        bat=bat, pit=pit, names=names, hrs=hrs,
     )
 
 
@@ -722,6 +733,8 @@ def import_html_reports(H: Path, db_path: Path, force=False, log=print) -> bool:
             df["level_id"] = 1
             df["split_id"] = 1
     scores = pd.DataFrame([r for b in boxes for r in b["score"]])
+    box_hr = pd.DataFrame([r for b in boxes for r in b.get("hrs", [])],
+                          columns=["game_id", "team_id", "player_id", "inning", "runners_on", "outs", "pitcher"])
 
     # player pages -> players + career stats + status
     team_lid = dict(zip(teams_df.team_id, teams_df.league_id))
@@ -914,7 +927,7 @@ def import_html_reports(H: Path, db_path: Path, force=False, log=print) -> bool:
     tmp.unlink(missing_ok=True)
     con = sqlite3.connect(tmp)
     tables = dict(leagues=lg, sub_leagues=pd.DataFrame(subs), divisions=pd.DataFrame(divs), teams=teams_df,
-                  team_record=pd.DataFrame(records), players=pl, games=games, games_score=scores,
+                  team_record=pd.DataFrame(records), players=pl, games=games, games_score=scores, box_hr=box_hr,
                   players_game_batting=bat, players_game_pitching_stats=pit, players_career_batting_stats=cbat,
                   players_career_pitching_stats=cpit, players_contract=pd.DataFrame(contracts),
                   players_roster_status=pd.DataFrame(status_rows), trade_history=trades, transactions=txdf, transactions_all=wire,

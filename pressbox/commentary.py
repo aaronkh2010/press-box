@@ -519,6 +519,19 @@ def career_sentence(name: str, ctx: dict, pick=_first) -> str:
     if tw is None or not pb:
         return ""
     L = last(name)
+    pace = ctx.get("pace_war")
+    if pace is not None:  # a season in progress
+        ly = ctx.get("last_year_war")
+        if pace > pb["war"] and pace >= 4:
+            return pick(f"He's on pace for {pace} WAR, which would top his career best of {pb['war']} ({pb['year']}).",
+                        f"At this rate he'd finish with {pace} WAR, a new high (his best is {pb['war']}, in {pb['year']}).")
+        if ly is not None and pace - ly >= 2.5:
+            return pick(f"He's on pace for {pace} WAR, well up from {ly} last season.",
+                        f"A year ago he was worth {ly} WAR; this year he's on pace for {pace}.")
+        if ly is not None and ly - pace >= 2.5:
+            return pick(f"That's a {pace}-WAR pace, down from {ly} last season, worth watching.",
+                        f"He was worth {ly} WAR a year ago and is on pace for {pace} now.")
+        return ""
     if ctx.get("career_high"):
         return pick(f"It was a career year: {tw} WAR tops his previous best of {pb['war']}, set in {pb['year']}.",
                     f"He's never been better. {tw} WAR beats his {pb['year']} high of {pb['war']}.",

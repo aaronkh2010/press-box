@@ -363,7 +363,8 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         else:
             f = self._game_facts(g)
             # a game whose play-by-play log hadn't arrived yet gets another try next build
-            if f.get("moments") is not None or (self.today - g.when.date()).days > 2:
+            # (a walk-off with no hitter named yet is never stored: its box-score details may arrive with a later import)
+            if f.get("moments") is not None or ((self.today - g.when.date()).days > 2 and "walk-off win" not in f.get("notable", [])):
                 st["facts"][key] = pickle.dumps(f)
                 st["dirty"] = True
         away, home = int(g.away_team), int(g.home_team)
@@ -377,6 +378,45 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         except Exception:
             f["context"] = []
         return f
+
+    def _walkoff_from_box(self, g, bb, pb):
+        """No play-by-play log (OOTP's online-league mode writes box scores only): the box score's home-run notes
+        still say who ended it when a home run in the home team's last at-bat put them ahead."""
+        L = self.L
+        if "box_hr" not in L.tables:
+            return None
+        try:
+            hrs = L.q("select * from box_hr where game_id = ? and team_id = ?", (int(g.game_id), int(g.home_team)))
+        except Exception:
+            return None
+        last = int(g.innings)
+        hrs = hrs[hrs.inning == last] if len(hrs) else hrs
+        if not len(hrs):
+            return None
+        h = hrs.sort_values("outs").iloc[-1]  # the last one hit in the inning ended the game
+        runs = int(h.runners_on) + 1
+        home_after, away = int(g.home_runs), int(g.away_runs)
+        home_before = home_after - runs
+        if not (home_before <= away < home_after):
+            return None
+        name = L.pname(int(h.player_id)) if hasattr(L, "pname") else ""
+        if not name and len(bb):
+            m = bb[bb.player_id == int(h.player_id)]
+            name = str(m["name"].iloc[0]) if len(m) else ""
+        if not name:
+            return None
+        pitcher = str(h.pitcher)
+        if len(pb):  # "B. Duensing" -> "Brian Duensing"
+            sur = pitcher.split(". ", 1)[-1]
+            m = pb[(pb.team_id == int(g.away_team)) & pb["name"].str.endswith(" " + sur)]
+            if len(m) == 1:
+                pitcher = str(m["name"].iloc[0])
+        noun = {1: "solo homer", 2: "two-run homer", 3: "three-run homer", 4: "grand slam"}[min(runs, 4)]
+        go = dict(batter=name, batter_id=int(h.player_id), kind="hr", noun=noun,
+                  verb="hit a grand slam" if runs >= 4 else f"hit a {noun}", by_batter=True, pitcher=pitcher,
+                  inning=last, side="home", two_outs=int(h.outs) == 2, outs_before=int(h.outs),
+                  before=dict(away=away, home=home_before), after=dict(away=away, home=home_after))
+        return dict(winner="home", loser="away", go_ahead=go, walkoff=True, from_box=True)
 
     def _game_facts(self, g) -> dict:
         L = self.L
@@ -436,6 +476,8 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
                                   (int(g.away_runs), int(g.home_runs)))
         except Exception:
             km = None
+        if km is None and "walk-off win" in notes:
+            km = self._walkoff_from_box(g, bb, pb)
         return dict(
             feats=feats, moments=km,
             date=fmt(g.when, "%A, %B %-d, %Y"),
@@ -500,11 +542,30 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
             upcoming = [f"{fmt(g.when, '%-m/%-d')} {'vs' if g.home_team == tid else '@'} "
                         f"{L.team(g.away_team if g.home_team == tid else g.home_team)['full']}" for _, g in up.head(7).iterrows()]
             mine = tid == L.human_team_id
+            key, watch = [], []
+            if self.today.month >= 5 and len(self.bat):  # a month in, the season totals mean something
+                pit_ids = set(self.pit[self.pit.outs > 0].player_id) if len(self.pit) else set()
+                tb_all = self.bat[(self.bat.team_id == tid) & (~self.bat.player_id.isin(pit_ids) | (self.bat.pa >= 100))]
+                tp_all = self.pit[self.pit.team_id == tid] if len(self.pit) else self.pit
+                col = "war" if "war" in tb_all and tb_all.war.abs().sum() else "ops"
+                key = [self.bat_line(r) for _, r in tb_all.sort_values(col, ascending=False).head(2).iterrows()]
+                if len(tp_all):
+                    pcol = "war" if "war" in tp_all and tp_all.war.abs().sum() else "outs"
+                    key += [self.pit_line(r) for _, r in tp_all.sort_values(pcol, ascending=False).head(2).iterrows()]
+                names = {"mvp": "MVP", "cy_young": "Cy Young", "rookie": "Rookie of the Year"}
+                for lg, x in self._award_races().items():
+                    for award, rows in x.items():
+                        for i, r in enumerate(rows):
+                            row = r[1] if isinstance(r, tuple) else r
+                            if int(row.team_id) == tid:
+                                watch.append(dict(name=row["name"], award=names[award], league=lg, rank=i + 1,
+                                                  war=round(float(row.war), 1) if "war" in row and row.war == row.war else None))
             out.append(Story(
                 id=f"notebook-{team.slug}-{self.week}", kind="notebook", section="Teams",
                 priority=(9 if mine else 2.5), date=self.today.isoformat(), author=self.staff.beat[tid],
                 facts=dict(team=team.full, standing=self.standing_blurb(tid), streak_note=self._streak_note(tid), last_week=results, hot_hitters=hot,
-                           cold_hitters=cold, hot_pitchers=arms, injuries=injuries, upcoming=upcoming),
+                           cold_hitters=cold, hot_pitchers=arms, injuries=injuries, upcoming=upcoming,
+                           key_contributors=key, awards_watch=watch),
                 teams=[int(tid)]))
         return out
 
@@ -790,13 +851,22 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         return out
 
     # ---------------------------------------------------------------- awards
-    def awards_watch(self) -> List[Story]:
-        if self.is_offseason() or not len(self.bat):
-            return []
+    def _award_races(self) -> dict:
+        """{league name: dict(mvp=[rows], cy_young=[rows], rookie=[(kind, row)])}, best first. Shared by the awards
+        column and the notebooks' awards watch."""
+        cache = self.__dict__.get("_races_cache")
+        if cache is not None:
+            return cache
         L = self.L
         has_war = "war" in self.bat and self.bat.war.abs().sum() > 0
         subs = L.division_names()["sub"] or {0: L.name}
         team_sub = L.teams.sub_league_id.to_dict()
+        first_year = {}
+        for kind in ("bat", "pit"):
+            tbl = "players_career_batting_stats" if kind == "bat" else "players_career_pitching_stats"
+            if L.has(tbl, "player_id", "year"):
+                fy = L.q(f'select player_id, min(year) y from "{tbl}" where league_id = ? group by player_id', (L.league_id,))
+                first_year.update(dict(zip(fy.player_id, fy.y)))
         races = {}
         for sid, sname in subs.items():
             b = self.bat[self.bat.team_id.map(team_sub) == sid]
@@ -805,18 +875,22 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
             mvp = b[b.pa >= qual_pa].sort_values("war" if has_war else "ops", ascending=False).head(5)
             ps = p[p.outs >= p.outs.max() * 0.6] if len(p) else p
             cy = ps.sort_values("war" if has_war else "era", ascending=not has_war).head(5) if len(ps) else ps
-            first_year = {}
-            for kind in ("bat", "pit"):
-                tbl = "players_career_batting_stats" if kind == "bat" else "players_career_pitching_stats"
-                if L.has(tbl, "player_id", "year"):
-                    fy = L.q(f'select player_id, min(year) y from "{tbl}" where league_id = ? group by player_id', (L.league_id,))
-                    first_year.update(dict(zip(fy.player_id, fy.y)))
             rb = b[b.player_id.map(first_year) == L.season]
             rp = p[p.player_id.map(first_year) == L.season] if len(p) else p
-            roy = [self.bat_line(r) for _, r in rb.sort_values("war" if has_war else "ops", ascending=False).head(3).iterrows()]
-            roy += [self.pit_line(r) for _, r in rp.sort_values("war" if has_war else "era", ascending=not has_war).head(2).iterrows()]
-            races[sname] = dict(mvp=[self.bat_line(r) for _, r in mvp.iterrows()],
-                                cy_young=[self.pit_line(r) for _, r in cy.iterrows()], rookie=roy)
+            roy = [("bat", r) for _, r in rb.sort_values("war" if has_war else "ops", ascending=False).head(3).iterrows()]
+            roy += [("pit", r) for _, r in rp.sort_values("war" if has_war else "era", ascending=not has_war).head(2).iterrows()]
+            if has_war:
+                roy.sort(key=lambda x: -float(x[1].war))
+            races[sname] = dict(mvp=[r for _, r in mvp.iterrows()], cy_young=[r for _, r in cy.iterrows()], rookie=roy)
+        self._races_cache = races
+        return races
+
+    def awards_watch(self) -> List[Story]:
+        if self.is_offseason() or not len(self.bat):
+            return []
+        races = {lg: dict(mvp=[self.bat_line(r) for r in x["mvp"]], cy_young=[self.pit_line(r) for r in x["cy_young"]],
+                          rookie=[self.bat_line(r) if k == "bat" else self.pit_line(r) for k, r in x["rookie"]])
+                 for lg, x in self._award_races().items()}
         return [Story(id=f"awards-{self.month}", kind="awards", section="News", priority=6,
                       date=self.today.isoformat(), author=self.staff.national["analyst"], facts=dict(races=races))]
 

@@ -591,6 +591,19 @@ class AnalysisProse:
     def k_notebook(self):
         out = _orig["k_notebook"](self)
         f = self.f
+        late = []
+        key = f.get("key_contributors") or []
+        if key:
+            late.append(f"**{self.pick('Key contributors.', 'Carrying the load.', 'Who is driving it.')}** "
+                        + " ".join(f"{x['name']} {season_line(x)}." for x in key))
+        watch = f.get("awards_watch") or []
+        if watch:
+            def place(x):
+                lead = "leads" if x["rank"] == 1 else f"is {ordinal(x['rank'])} in"
+                return f"{x['name']} {lead} the {x['league']} {x['award']} race" + (f" ({x['war']} WAR)" if x.get("war") is not None else "")
+            late.append(f"**{self.pick('Awards watch.', 'In the awards races.', 'Hardware watch.')}** " + "; ".join(place(x) for x in watch[:4]) + ".")
+        if late:
+            out = dict(out, body=out["body"] + "\n\n" + "\n\n".join(late))
         p = f.get("profile")
         if not p:
             return out

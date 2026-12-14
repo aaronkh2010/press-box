@@ -94,7 +94,7 @@ def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
         known = old_games.set_index("game_id")
         # first/last regular-season date per league and year, to type new non-regular games
         og = old_games.assign(dt=pd.to_datetime(old_games.date, errors="coerce"))
-        games, bat, pit, score = [], [], [], []
+        games, bat, pit, score, hrs = [], [], [], [], []
         fresh = set()  # games that weren't already counted as played
         for b in boxes:
             g = dict(b["game"])
@@ -117,12 +117,16 @@ def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
             for r in b["pit"]:
                 pit.append(dict(r, league_id=lid, year=dt.year, level_id=1, split_id=1))
             score += b["score"]
+            hrs += b.get("hrs", [])
         ids = [int(g["game_id"]) for g in games]
         q = ",".join("?" * len(ids))
-        for t in ("games", "games_score", "players_game_batting", "players_game_pitching_stats"):
+        has_hr = con.execute("select 1 from sqlite_master where name='box_hr'").fetchone()
+        for t in ("games", "games_score", "players_game_batting", "players_game_pitching_stats") + (("box_hr",) if has_hr else ()):
             con.execute(f'delete from "{t}" where game_id in ({q})', ids)
+        if hrs and not has_hr:  # saves imported before home-run details were kept (or from a CSV dump)
+            pd.DataFrame(hrs).head(0).to_sql("box_hr", con, index=False)
         for name, rows in (("games", games), ("games_score", score), ("players_game_batting", bat),
-                           ("players_game_pitching_stats", pit)):
+                           ("players_game_pitching_stats", pit), ("box_hr", hrs)):
             if rows:
                 df = pd.DataFrame(rows)
                 cols = [c[1] for c in con.execute(f'pragma table_info("{name}")')]

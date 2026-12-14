@@ -245,13 +245,19 @@ class Analysis:
         b = self.bat[self.bat.team_id.isin(L.team_ids)] if len(self.bat) else self.bat
         p = self.pit[self.pit.team_id.isin(L.team_ids)] if len(self.pit) else self.pit
         ranks = []
-        if len(b) and pid in set(b.player_id):
+        # a pitcher who bats (NL parks, no DH) isn't ranked against hitters
+        pitches = len(p) and pid in set(p.player_id) and float(p[p.player_id == pid].outs.sum()) > 0
+        swings = len(b) and pid in set(b.player_id) and float(b[b.player_id == pid].pa.sum()) >= 50
+        if len(b) and pid in set(b.player_id) and (swings or not pitches):
             qb = b[b.pa >= 3.1 * games]
             me = b[b.player_id == pid].iloc[0]
             for col, label, df, asc in (("war", "WAR among position players", b, False), ("ops", "OPS", qb, False),
                                         ("hr", "home runs", b, False), ("avg", "batting average", qb, False),
                                         ("sb", "stolen bases", b, False), ("rbi", "RBI", b, False)):
                 if pid in set(df.player_id) and col in df:
+                    v = df[df.player_id == pid][col].iloc[0]
+                    if not (v == v) or float(v) <= 0:  # nothing yet (everyone tied at zero ranks "first")
+                        continue
                     rk = int(df[col].rank(ascending=asc, method="min")[df.player_id == pid].iloc[0])
                     if rk <= 10:
                         ranks.append(dict(stat=label, rank=rk))
@@ -262,8 +268,11 @@ class Analysis:
                                         ("k", "strikeouts", p, False), ("s", "saves", p, False), ("w", "wins", p, False),
                                         ("whip", "WHIP", qp, True)):
                 if pid in set(df.player_id) and col in df:
+                    v = df[df.player_id == pid][col].iloc[0]
+                    if not (v == v) or (not asc and float(v) <= 0):
+                        continue
                     rk = int(df[col].rank(ascending=asc, method="min")[df.player_id == pid].iloc[0])
-                    if rk <= 10 and not (col == "s" and df[df.player_id == pid][col].iloc[0] == 0):
+                    if rk <= 10:
                         ranks.append(dict(stat=label, rank=rk))
             ctx.setdefault("kind", "pit")
         ctx["league_ranks"] = sorted(ranks, key=lambda x: x["rank"])[:4]
@@ -283,6 +292,8 @@ class Analysis:
             ctx["last_year_war"] = round(prev.get(L.season - 1), 1) if (L.season - 1) in prev else None
             ctx["career_avg_war"] = round(sum(prev.values()) / len(prev), 1)
         ctx["this_war"] = round(this, 1) if this is not None else None
+        if this is not None and games < 150:  # in season: compare the full-season pace, not a partial total, with past years
+            ctx["pace_war"] = round(this * 162 / max(games, 1), 1)
         if hasattr(self, "player_x"):
             ctx["x"] = self.player_x(pid)
         ctx["mlb_seasons"] = len(by_year)
