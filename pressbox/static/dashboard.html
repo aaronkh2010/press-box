@@ -84,6 +84,8 @@ function render(data) {
   var pub = (settings.publish || {}).saves || [];
   el.innerHTML = data.saves.map(function (s) {
     var info = s.state === "ready" ? ("Up to date" + (s.through ? " through " + esc(s.through) : "")) : esc(WHAT[s.state] || "");
+    if (s.source === "csv" && s.state !== "skipped")
+      info += (info ? " " : "") + "Built from OOTP's CSV dump: click Create Reports in OOTP for full coverage (box scores, recaps, news).";
     var btns = "";
     if (s.built) btns += '<a class="open" href="' + esc(s.slug) + '/index.html">Open site</a>';
     if (s.state === "skipped") btns += '<button data-act="include" data-name="' + esc(s.name) + '">Include</button>';

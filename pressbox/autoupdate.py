@@ -98,8 +98,8 @@ def add(save_name: str):
     if save.name not in names:
         names.append(save.name)
         _write_settings(auto_update=names)
-    if not save.html_dir or not save.html_time:
-        print(f"Note: {save.name} has no OOTP HTML reports yet. In OOTP, press Create Reports for it once "
+    if not source_of(save):
+        print(f"Note: {save.name} has no OOTP HTML reports or CSV dump yet. In OOTP, press Create Reports for it once "
               "(Create Reports & FTP Upload); Press Box will pick it up then.")
     return save
 
@@ -116,6 +116,15 @@ def remove(save_name: str):
 
 
 # ---------------------------------------------------------------------------- the background process
+def source_of(save):
+    """What a save's site is built from: OOTP's HTML reports, or failing that a CSV dump. None if it has neither."""
+    if save.html_dir and save.html_time:
+        return "html"
+    if save.csv_dir and save.csv_time:
+        return "csv"
+    return None
+
+
 def _stamp(save):
     from .html_import import report_stamp
     root = _root()
@@ -123,7 +132,8 @@ def _stamp(save):
     from .html_incremental import newest_box
     from .csv_overlay import dump_time
     from .access_dump import find_dir, stamp
-    return (report_stamp(save.html_dir), int(newest_box(save.html_dir)),
+    html = source_of(save) == "html"
+    return (report_stamp(save.html_dir) if html else None, int(newest_box(save.html_dir)) if html else 0,
             int(max(dump_time(save.csv_dir) or 0, stamp(find_dir(save.path)) or 0)),
             conf.stat().st_mtime if conf.exists() else 0, _draft_stamp(save),
             (root / "press.json").stat().st_mtime if (root / "press.json").exists() else 0, _code_stamp())
@@ -153,7 +163,9 @@ def _settled(save, settle):
     from .access_dump import find_dir
     acc = find_dir(save.path)
     csv_files = (list(save.csv_dir.glob("*.csv")) if save.csv_dir else []) + (list(acc.glob("*.sql")) if acc else [])  # wait for OOTP to finish writing a dump
-    last = max([p.stat().st_mtime for p in (manifest, save.html_dir / "index.html", *csv_files) if p.exists()] + [newest_box(save.html_dir)])
+    html = source_of(save) == "html"
+    extra = [save.html_dir / "index.html"] if html else []
+    last = max([p.stat().st_mtime for p in (manifest, *extra, *csv_files) if p.exists()] + ([newest_box(save.html_dir)] if html else []))
     return time.time() - last >= settle
 
 
@@ -418,7 +430,7 @@ def saves_status():
             except ValueError:
                 pass
         built = (_sites() / sv.slug / "index.html").exists()
-        reports = bool(sv.html_dir and sv.html_time)
+        reports = bool(source_of(sv))
         if sv.name in ex:
             state = "skipped"
         elif cur.get("name") == sv.name:
@@ -432,6 +444,7 @@ def saves_status():
         else:
             state = "waiting"
         out.append(dict(name=sv.name, version=sv.version, slug=sv.slug, state=state, built=built, reports=reports,
+                        source=source_of(sv),
                         through=meta.get("today", ""), team=meta.get("team", ""),
                         last_played=fmt(sv.last_played, "%b %-d, %Y %-I:%M %p") if sv.last_played else ""))
     return dict(saves=out, updater=running(), enabled=_settings().get("auto_update_enabled") is not False)
@@ -508,9 +521,9 @@ def daemon(interval=60, settle=90, serve=True):
                         print(f"  Can't find a save named {name!r}; skipping it.", flush=True)
                         warned.add(name)
                     continue
-                if not save.html_dir or not save.html_time:
+                if not source_of(save):
                     if name not in warned:
-                        print(f"  {name}: no OOTP HTML reports yet (press Create Reports in OOTP once); waiting.", flush=True)
+                        print(f"  {name}: no OOTP HTML reports or CSV dump yet (press Create Reports in OOTP once); waiting.", flush=True)
                         warned.add(name)
                     continue
                 try:
@@ -529,13 +542,13 @@ def daemon(interval=60, settle=90, serve=True):
                 if not APP_MODE and _code_stamp() != code:
                     break
                 if (st != built.get(name) and _settled(save, settle)) or name in wanted:
-                    how = "build requested from the site" if name in wanted else "new reports, rebuilding"
+                    how = "build requested from the site" if name in wanted else ("new CSV dump, rebuilding" if source_of(save) == "csv" else "new reports, rebuilding")
                     print(f"\n[{time.strftime('%Y-%m-%d %H:%M')}] {save.name}: {how} ...", flush=True)
                     _current_file().write_text(json.dumps(dict(name=save.name, since=time.time())))
                     try:
                         cli.cmd_build(argparse.Namespace(save=str(save.path), no_ai=False, ai=False, max_articles=None,
                                                          model=None, rewrite=False, reimport=False, league=None,
-                                                         slug=save.slug, source="html", team=None, quiet_end=True))
+                                                         slug=save.slug, source=source_of(save), team=None, quiet_end=True))
                         _mark_built(save.slug, st)
                         fails.pop(name, None)
                         try:
