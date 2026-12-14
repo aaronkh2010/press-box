@@ -50,10 +50,14 @@ def find_csv_dir(save_path: Path) -> Optional[Path]:
     ie = save_path / "import_export"
     if ie.is_dir():
         candidates += [p for p in ie.iterdir() if p.is_dir()]
-    for c in candidates:
-        if (c / "players.csv").is_file() and (c / "teams.csv").is_file():
-            return c
-    return None
+    # OOTP's automatic monthly dumps: dump/dump_2017_05/csv ...
+    dd = save_path / "dump"
+    if dd.is_dir():
+        candidates += [p / "csv" for p in dd.iterdir() if p.is_dir()]
+    ok = [c for c in candidates if (c / "players.csv").is_file() and (c / "teams.csv").is_file()]
+    if not ok:
+        return None
+    return max(ok, key=lambda c: (c / "players.csv").stat().st_mtime)  # the newest dump wins
 
 
 def _mtime(p: Path) -> Optional[datetime]:
