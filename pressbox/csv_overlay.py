@@ -224,7 +224,13 @@ def apply(csv_dir: Optional[Path], db_path: Path, state_dir: Path, html_time: Op
         new = _state(contracts, ext)
 
         # names, positions, organizations
-        db_pl = pd.read_sql("select player_id, first_name, last_name, pos from players", con)
+        pcols = {r[1] for r in con.execute('pragma table_info("players")')}
+        if "pos" in pcols:  # imported from the reports: "SS", "RP" ...
+            db_pl = pd.read_sql("select player_id, first_name, last_name, pos from players", con)
+        else:  # imported from a CSV dump: OOTP's position numbers
+            db_pl = pd.read_sql("select player_id, first_name, last_name, position from players", con)
+            from .stats import POS
+            db_pl["pos"] = db_pl.position.map(lambda v: POS.get(int(float(v)), "") if v == v and v is not None and str(v).strip() else "")
         names = {int(r.player_id): f"{r.first_name} {r.last_name}".strip() for r in db_pl.itertuples()}
         pos = {int(r.player_id): r.pos for r in db_pl.itertuples() if isinstance(r.pos, str)}
         if {"first_name", "last_name"} <= set(players.columns):

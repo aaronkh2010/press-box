@@ -27,9 +27,10 @@
     <label class="favpick" title="Pick your favorite team">★<select id="fav-select"><option value="">Favorite team</option>{% for g in nav_teams %}<optgroup label="{{ g.name }}">{% for t in g.teams %}<option value="{{ t.team_id }}">{{ t.full }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
     <label class="savepick" id="save-pick" title="Switch save" hidden>⇄<select id="save-select"></select></label>
     <a class="addsave" href="{{ R }}../add.html" title="Add a save">+<span> Add save</span></a>
-    <span class="today">{{ today|dt("%b %-d, %Y") }}</span>
+    <span class="today" id="pb-today">{% if not live_js %}{{ today|dt("%b %-d, %Y") }}{% endif %}</span>
   </div>
-  {% if ticker %}<div class="ticker">{% for c in ticker %}<a class="tick" href="{{ R }}games/{{ c.game_id }}.html">
+  {% if live_js %}<div class="ticker" id="pb-ticker" hidden></div><script src="{{ R }}live.js"></script>
+  {% elif ticker %}<div class="ticker">{% for c in ticker %}<a class="tick" href="{{ R }}games/{{ c.game_id }}.html">
     <span class="{{ 'w' if c.ar > c.hr else '' }}">{{ c.away.abbr }} {{ c.ar }}</span>
     <span class="{{ 'w' if c.hr > c.ar else '' }}">{{ c.home.abbr }} {{ c.hr }}</span>
     <small>F{% if c.innings > 9 %}/{{ c.innings }}{% endif %}</small></a>{% endfor %}</div>{% endif %}

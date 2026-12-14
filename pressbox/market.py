@@ -19,15 +19,16 @@ SEASON_GAMES = 162
 
 
 def _war_by_player_year(L) -> dict:
-    out = {}
+    """{(player_id, year): WAR in this league}, hitting and pitching together (one grouped sum, not a loop per player)."""
+    frames = []
     for k in ("bat", "pit"):
-        for pid, c in L.careers_all(k).items():
-            if "war" not in c:
-                continue
-            c = c[c.league_id == L.league_id]
-            for y, w in c.groupby("year").war.sum().items():
-                out[(int(pid), int(y))] = out.get((int(pid), int(y)), 0.0) + float(w or 0)
-    return out
+        f = L.careers_frame(k)
+        if len(f) and "war" in f:
+            frames.append(f.loc[f.league_id == L.league_id, ["player_id", "year", "war"]])
+    if not frames:
+        return {}
+    w = pd.concat(frames).fillna({"war": 0}).groupby(["player_id", "year"]).war.sum()
+    return {(int(p), int(y)): float(v) for (p, y), v in w.items()}
 
 
 def _season_fraction(L) -> float:

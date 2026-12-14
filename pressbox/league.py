@@ -707,6 +707,8 @@ class League:
             e = self.q("select * from players_contract_extension")
             for r in e.to_dict("records"):
                 y = int(r.get("years") or 0)
+                if y <= 0:
+                    continue  # the dump has a row for every player; an empty one means no extension
                 tot = sum(float(r.get(f"salary{i}") or 0) for i in range(y) if r.get(f"salary{i}") == r.get(f"salary{i}"))
                 out[int(r["player_id"])] = dict(years=y, total=tot, starts=int(r["season_year"]) if r.get("season_year") == r.get("season_year") and r.get("season_year") else None)
         self._ext_cache = out
@@ -854,6 +856,17 @@ class League:
     def events(self, table: str, days: Optional[int] = None, kinds=None) -> pd.DataFrame:
         """Transactions / OOTP news items, newest first. Only exists when imported from HTML reports."""
         if not self.has(table, "date", "text"):
+            if table in ("transactions", "transactions_all") and self.has("transactions_csv", "date", "text"):
+                # no reports, only data dumps: the moves worked out from the dumps are the whole feed
+                e = pd.DataFrame(columns=["date", "text", "kind", "team_ids", "player_ids"])
+                e["when"] = pd.to_datetime(e.date)
+                e = self._with_dump_moves(e)
+                if days is not None:
+                    e = e[e.when.dt.date > self.today - timedelta(days=days)]
+                if kinds and "kind" in e.columns:
+                    e = e[e.kind.isin(list(kinds))]
+                e["team_ids"] = e.get("team_ids", "").fillna("").astype(str)
+                return e.sort_values("when", ascending=False)
             return pd.DataFrame(columns=["date", "text", "kind", "when", "team_ids"])
         e = self.q(f'select * from "{table}"')
         e["when"] = pd.to_datetime(e.date, errors="coerce")

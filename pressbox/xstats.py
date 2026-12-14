@@ -303,8 +303,9 @@ def all_seasons_x(L) -> dict:
         cache = {}
     years = set()
     for kind in ("bat", "pit"):
-        for c in L.careers_all(kind).values():
-            years |= set(int(y) for y in c[c.league_id == L.league_id].year.unique())
+        fr = L.careers_frame(kind)
+        if len(fr):
+            years |= set(int(y) for y in fr.loc[fr.league_id == L.league_id, "year"].unique())
     out, changed = {}, False
     for y in sorted(years):
         if y < L.season and y in cache and cache[y].get("v") == 2:

@@ -75,8 +75,9 @@ def save_settings(slug: str, **values) -> Path:
     return p
 
 
-def _layer_csv(save, data, log=print):
-    """Reports are the base; a newer CSV dump updates contracts, rosters and injuries on top (see csv_overlay)."""
+def _layer_csv(save, data, log=print, base_csv=False):
+    """Reports are the base; a newer CSV dump updates contracts, rosters and injuries on top (see csv_overlay).
+    base_csv: the CSV dump is itself the base (a save with no reports), so only a newer MS Access dump is layered."""
     from . import csv_overlay, access_dump, draft_files
     try:
         from .html_incremental import refresh_draft_log
@@ -95,10 +96,13 @@ def _layer_csv(save, data, log=print):
             csv_dir = access_dump.to_csv(acc, data / "dump_csv", log=log)  # the 'MS Access' dump, read as CSV
     except Exception as e:
         log(f"  ! couldn't read the MS Access data dump: {type(e).__name__}: {e}")
+    if base_csv and csv_dir == save.csv_dir:
+        return  # nothing newer than the dump the site is built from
     if not csv_dir:
         return
+    base_time = save.html_time.timestamp() if save.html_time else (save.csv_time.timestamp() if base_csv and save.csv_time else None)
     try:
-        csv_overlay.apply(csv_dir, data / "league.db", data, save.html_time.timestamp() if save.html_time else None, log=log)
+        csv_overlay.apply(csv_dir, data / "league.db", data, base_time, log=log)
     except Exception as e:  # a half-written or odd dump shouldn't stop the build
         log(f"  ! couldn't use the CSV dump: {type(e).__name__}: {e}")
 
@@ -204,6 +208,7 @@ def cmd_build(args):
             if fresh and save.csv_time:
                 start_after(data / "league.db", save.csv_time.timestamp())
             catch_up(bd, data / "league.db")
+        _layer_csv(save, data, base_csv=True)  # a newer MS Access dump: contracts, extensions, rosters, injuries
 
     league = League(data / "league.db", league_id=args.league, my_team=cfg.get("my_team") or save.name)
     print(f"  League: {league.name} ({len(league.team_ids)} teams), season {league.season}, date {league.today}")

@@ -35,8 +35,15 @@ def log_dir_for(db_path) -> Optional[Path]:
         return None
     if not r:
         return None
-    d = Path(r[0]).parent / "txt" / "leagues"
-    return d if d.is_dir() else None
+    src = Path(r[0])
+    d = src.parent / "txt" / "leagues"  # imported from the HTML reports: news/html -> news/txt/leagues
+    if d.is_dir():
+        return d
+    for up in (src, *src.parents):  # imported from a CSV dump (save.lg/import_export/csv): the save's own news folder
+        if up.suffix == ".lg":
+            d = up / "news" / "txt" / "leagues"
+            return d if d.is_dir() else None
+    return None
 
 
 def _outs_on(text):

@@ -5,7 +5,9 @@ from .compat import fmt
 
 import colorsys
 import hashlib
+import json
 import os
+import pickle
 import re
 import shutil
 from collections import Counter, defaultdict
@@ -182,6 +184,8 @@ class SiteBuilder:
     def build(self, log=print):
         L = self.L
         final = self.out
+        self.final_dir = final
+        self._pending_sigs = None
         self.save_slug = final.name
         self.out = final.with_name(final.name + ".building")  # build aside, then swap, so the live site never goes blank
         if self.out.exists():
@@ -229,6 +233,7 @@ class SiteBuilder:
         self.page_standings()
         self.page_stats()
         self.page_teams()
+        self._write_live_js()
         self.page_players()
         self.page_hot_stove()
         self.page_free_agency()
@@ -245,6 +250,12 @@ class SiteBuilder:
             _retry(lambda: final.rename(old))
         _retry(lambda: self.out.rename(final))
         shutil.rmtree(old, ignore_errors=True)
+        if self._pending_sigs:  # only now that the new site is live: what each player page was built from
+            f, sigs = self._pending_sigs
+            try:
+                f.write_text(json.dumps(sigs))
+            except OSError:
+                pass
         self.out = final
         log(f"  Wrote {n} pages to {final}")
 
@@ -560,6 +571,26 @@ class SiteBuilder:
                         articles=self.by_team_articles.get(tid, []), title=f"{t.full} news | {self.site_name}")
         self.render("teams.html", "teams/index.html", title=f"Teams | {self.site_name}")
 
+    def _code_version(self):
+        from .autoupdate import _code_stamp
+        return _code_stamp()
+
+    def _write_live_js(self):
+        """Today's date and the scores ticker, for pages that load them instead of carrying them (player pages: so a
+        player's page only changes when his own numbers do, and unchanged pages are reused on the next build)."""
+        import json as _json
+        tick = [dict(g=int(c["game_id"]), a=c["away"]["abbr"], h=c["home"]["abbr"], ar=int(c["ar"]), hr=int(c["hr"]),
+                     x=int(c["innings"]) if int(c["innings"]) > 9 else 0) for c in (self.ticker or [])]
+        data = dict(today=fmt(self.L.today, "%b %-d, %Y") if self.L.today else "", ticker=tick)
+        js = ("(function(){var d=" + _json.dumps(data) + ",R=(window.PB&&PB.root)||'';"
+              "var t=document.getElementById('pb-today');if(t)t.textContent=d.today;"
+              "var k=document.getElementById('pb-ticker');if(!k||!d.ticker.length)return;"
+              "k.innerHTML=d.ticker.map(function(c){return '<a class=\"tick\" href=\"'+R+'games/'+c.g+'.html\">'"
+              "+'<span class=\"'+(c.ar>c.hr?'w':'')+'\">'+c.a+' '+c.ar+'</span>'"
+              "+'<span class=\"'+(c.hr>c.ar?'w':'')+'\">'+c.h+' '+c.hr+'</span>'"
+              "+'<small>F'+(c.x?'/'+c.x:'')+'</small></a>';}).join('');k.hidden=false;})();")
+        (self.out / "live.js").write_text(js, encoding="utf-8")
+
     def page_players(self):
         L = self.L
         ids = set(L.players[L.players.team_id.isin(list(L.team_ids) + list(L.affiliates.index))].player_id)
@@ -626,14 +657,44 @@ class SiteBuilder:
                 dev = development(L, pid, fvp, p.get("name")) if fvp else None
             except Exception:
                 dev = None
-            self.render("player.html", f"players/{int(pid)}.html", p=p, team=self.team_info(p.get("team_id")), dev=dev,
-                        bat=bat, pit=pit,
-                        pitcher=pitcher, logs=logs, contract=contract, photo=self.photos.get(int(pid)),
-                        season=L.season,
-                        fv=self.finder.player_fv(pid) if hasattr(self.finder, "player_fv") else None,
-                        articles=self.by_player_articles.get(pid, [])[:8], title=f"{p['name']} | {self.site_name}")
+            ctx = dict(p=p, team=self.team_info(p.get("team_id")), dev=dev, bat=bat, pit=pit,
+                       pitcher=pitcher, logs=logs, contract=contract, photo=self.photos.get(int(pid)),
+                       season=L.season, fv=fvp,
+                       articles=self.by_player_articles.get(pid, [])[:8], title=f"{p['name']} | {self.site_name}")
+            rel = f"players/{int(pid)}.html"
+            try:
+                sig = hashlib.sha1(page_salt + pickle.dumps(ctx, protocol=4)).hexdigest()
+            except Exception:
+                sig = None
+            prev = self.final_dir / rel
+            if sig and old_sigs.get(str(pid)) == sig and prev.exists():
+                dest = self.out / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(prev, dest)  # same page as last build: reuse it instead of rendering again
+                except OSError:
+                    shutil.copy2(prev, dest)
+                stats["reused"] += 1
+            else:
+                self.render("player.html", rel, live_js=True, **ctx)
+            if sig:
+                new_sigs[str(pid)] = sig
 
+        # pages are reused only when this player's data, the templates and Press Box itself are all unchanged
+        sig_file = Path(L.db_path).parent / "player_pages.json"
+        try:
+            saved = json.loads(sig_file.read_text()) if sig_file.exists() else {}
+        except ValueError:
+            saved = {}
+        page_salt = repr((self._code_version(), self.site_name, self.save_slug, L.human_team_id, L.name, L.abbr,
+                          [(g["name"], [t["team_id"] for t in g["teams"]]) for g in self.nav_teams],
+                          sorted(self.logos.items()) if isinstance(self.logos, dict) else None)).encode()
+        old_sigs = saved.get("pages", {}) if saved.get("salt") == hashlib.sha1(page_salt).hexdigest() else {}
+        new_sigs, stats = {}, {"reused": 0}
         self._parallel(sorted(ids), one)
+        self._pending_sigs = (sig_file, dict(salt=hashlib.sha1(page_salt).hexdigest(), pages=new_sigs))
+        if stats["reused"]:
+            print(f"  Player pages: {len(ids) - stats['reused']:,} updated, {stats['reused']:,} unchanged", flush=True)
 
     def page_hot_stove(self):
         rumors = [a for a in self.articles if a["kind"] == "rumor"]
