@@ -97,3 +97,83 @@ def to_csv(access_dir: Path, out_dir: Path, log=print) -> Path:
         if src.exists() and dst.exists():
             os.utime(dst, (src.stat().st_mtime, src.stat().st_mtime))
     return out_dir
+
+
+# season values the box scores can't give us: WAR and friends come only from OOTP's own numbers
+SEASON_FILL = {"players_career_batting_stats": ["war", "wpa", "ubr"],
+               "players_career_pitching_stats": ["war", "ra9war", "wpa", "li"]}
+
+
+def _year_rows(path: Path, year: int):
+    """_rows, but only the rows for one season. These files are hundreds of MB, so lines are checked as bytes
+    and only the season's rows are decoded and parsed."""
+    y = str(int(year)).encode()
+    cols = None
+    with open(path, "rb") as fh:
+        for line in fh:
+            i = line.find(b" VALUES (", 0, 4000)
+            if i < 0:
+                continue
+            if cols is None:
+                cols = re.findall(r"\[([^\]]+)\]", line[:i].decode("utf-8", "replace"))[1:]
+                yield cols
+            j = line.find(b",", i + 9)
+            k = line.find(b",", j + 1)
+            if line[j + 1:k].strip() != y:
+                continue
+            vals = line[i + 9:].decode("utf-8", "replace").rstrip().rstrip(";")
+            if vals.endswith(")"):
+                vals = vals[:-1]
+            yield next(csv.reader([vals], skipinitialspace=True))
+
+
+def fill_season_values(access_dir: Optional[Path], db_path: Path, year: int, log=print) -> int:
+    """A save built from box scores has no WAR for the current season. Take it (and WPA, UBR, RA9-WAR) from the
+    MS Access dump's season stats. Box-score counting stats are left alone; done once per dump."""
+    import sqlite3
+    if not access_dir:
+        return 0
+    srcs = {t: access_dir / f"{t}.access.sql" for t in SEASON_FILL}
+    if not all(p.exists() for p in srcs.values()):
+        return 0
+    key = repr((year, [round(p.stat().st_mtime) for p in srcs.values()]))
+    con = sqlite3.connect(db_path)
+    n = 0
+    try:
+        con.execute("create table if not exists pressbox_meta (k text primary key, v text)")
+        if (con.execute("select v from pressbox_meta where k='season_fill'").fetchone() or [None])[0] == key:
+            return 0
+        for t, want in SEASON_FILL.items():
+            have = {r[1] for r in con.execute(f'pragma table_info("{t}")')}
+            it = _year_rows(srcs[t], year)
+            cols = next(it, None)
+            if not cols:
+                continue
+            want = [c for c in want if c in cols and c in have]
+            if not want or not {"player_id", "year", "team_id", "split_id"} <= set(cols):
+                continue
+            ix = {c: cols.index(c) for c in ["player_id", "year", "team_id", "split_id", *want]}
+            tot = {}
+            for r in it:
+                if len(r) != len(cols) or r[ix["year"]] != str(year) or r[ix["split_id"]] != "1":
+                    continue
+                k = (int(r[ix["player_id"]]), int(r[ix["team_id"]]))
+                acc = tot.setdefault(k, dict.fromkeys(want, 0.0))
+                for c in want:
+                    try:
+                        acc[c] += float(r[ix[c]])
+                    except ValueError:
+                        pass
+            con.execute(f'create index if not exists "{t}_pyr" on "{t}" (player_id, year)')
+            sets = ", ".join(f'"{c}" = ?' for c in want)
+            for (pid, tid), v in tot.items():
+                cur = con.execute(f'update "{t}" set {sets} where player_id=? and team_id=? and year=? and split_id=1',
+                                  [v[c] for c in want] + [pid, tid, int(year)])
+                n += cur.rowcount
+        con.execute("insert or replace into pressbox_meta values ('season_fill', ?)", (key,))
+        con.commit()
+    finally:
+        con.close()
+    if n:
+        log(f"  Filled in {year} WAR from the MS Access dump ({n:,} player seasons).")
+    return n

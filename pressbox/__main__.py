@@ -75,6 +75,15 @@ def save_settings(slug: str, **values) -> Path:
     return p
 
 
+def _season_of(db_path) -> int:
+    import sqlite3
+    con = sqlite3.connect(db_path)
+    try:
+        return int(con.execute("select max(year) from players_career_batting_stats").fetchone()[0])
+    finally:
+        con.close()
+
+
 def _layer_csv(save, data, log=print, base_csv=False):
     """Reports are the base; a newer CSV dump updates contracts, rosters and injuries on top (see csv_overlay).
     base_csv: the CSV dump is itself the base (a save with no reports), so only a newer MS Access dump is layered."""
@@ -209,6 +218,14 @@ def cmd_build(args):
                 start_after(data / "league.db", save.csv_time.timestamp())
             catch_up(bd, data / "league.db")
         _layer_csv(save, data, base_csv=True)  # a newer MS Access dump: contracts, extensions, rosters, injuries
+        if bd:
+            try:  # the box scores give this season's counting stats but not WAR; a newer MS Access dump has it
+                from . import access_dump
+                acc = access_dump.find_dir(save.path)
+                if acc and (access_dump.stamp(acc) or 0) > save.csv_time.timestamp():
+                    access_dump.fill_season_values(acc, data / "league.db", _season_of(data / "league.db"))
+            except Exception as e:
+                print(f"  ! couldn't read this season's WAR from the MS Access dump: {type(e).__name__}: {e}")
 
     league = League(data / "league.db", league_id=args.league, my_team=cfg.get("my_team") or save.name)
     print(f"  League: {league.name} ({len(league.team_ids)} teams), season {league.season}, date {league.today}")
