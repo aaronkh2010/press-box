@@ -194,7 +194,8 @@ class League:
             slugs.append(s)
         t["slug"] = slugs
         self.all_teams = t.set_index("team_id", drop=False)
-        self.teams = t[t.league_id == self.league_id].set_index("team_id", drop=False)
+        real = t[pd.to_numeric(t["allstar_team"], errors="coerce").fillna(0) == 0] if "allstar_team" in t else t  # not the All-Star / Futures squads
+        self.teams = real[real.league_id == self.league_id].set_index("team_id", drop=False)
         self.team_ids = list(self.teams.team_id)
         # minor league affiliates whose parent is one of our teams
         self.affiliates = t[t.parent_team_id.isin(self.team_ids) & ~t.team_id.isin(self.team_ids)].set_index("team_id", drop=False)

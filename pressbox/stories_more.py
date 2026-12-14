@@ -348,7 +348,7 @@ class MoreStories:
     # ------------------------------------------------------------------ team features
     def team_outlooks(self) -> List:
         """Offseason: a season-in-review / what's-next piece for every club. In-season notebooks cover this."""
-        if not self.is_offseason():
+        if not self.is_offseason() or not len(self.L.scored_games()):  # no games yet: it's the preseason, not a season to review
             return []
         L = self.L
         c = L.contracts()

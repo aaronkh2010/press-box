@@ -268,7 +268,7 @@ class HistoryStories:
             ta = aw[(aw.team_name == tname) & aw.award.isin(MAJOR) & aw.pos.isna()] if len(aw) else aw
             hof = self.hof_candidates()
             facts = dict(team=tname, titles=sorted(by_team.get(tname, [])), champions_known=dict(sorted(titles.items())),
-                         major_awards=[dict(year=int(r.year), award=r.award, league=r.league, name=r["name"]) for _, r in ta.sort_values("year").iterrows()],
+                         major_awards=[dict(year=int(r.year), award=r.award, league=r.league, name=r["name"]) for _, r in ta.sort_values("year").iterrows()] if len(ta) and "year" in ta else [],
                          award_counts=dict(Counter(ta.award)) if len(ta) else {},
                          current_standing=self.standing_blurb(tid),
                          hall_of_fame_track=[dict(name=r["name"], tier=r.tier, war=r.war) for _, r in hof[hof.team_id == tid].head(4).iterrows()] if len(hof) else [])
