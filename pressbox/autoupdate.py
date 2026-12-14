@@ -125,6 +125,11 @@ def source_of(save):
     return None
 
 
+def _box(save):
+    from .saves import box_dir
+    return box_dir(save)
+
+
 def _stamp(save):
     from .html_import import report_stamp
     root = _root()
@@ -133,7 +138,7 @@ def _stamp(save):
     from .csv_overlay import dump_time
     from .access_dump import find_dir, stamp
     html = source_of(save) == "html"
-    return (report_stamp(save.html_dir) if html else None, int(newest_box(save.html_dir)) if html else 0,
+    return (report_stamp(save.html_dir) if html else None, int(newest_box(_box(save))) if _box(save) else 0,
             int(max(dump_time(save.csv_dir) or 0, stamp(find_dir(save.path)) or 0)),
             conf.stat().st_mtime if conf.exists() else 0, _draft_stamp(save),
             (root / "press.json").stat().st_mtime if (root / "press.json").exists() else 0, _code_stamp())
@@ -165,7 +170,7 @@ def _settled(save, settle):
     csv_files = (list(save.csv_dir.glob("*.csv")) if save.csv_dir else []) + (list(acc.glob("*.sql")) if acc else [])  # wait for OOTP to finish writing a dump
     html = source_of(save) == "html"
     extra = [save.html_dir / "index.html"] if html else []
-    last = max([p.stat().st_mtime for p in (manifest, *extra, *csv_files) if p.exists()] + ([newest_box(save.html_dir)] if html else []))
+    last = max([p.stat().st_mtime for p in (manifest, *extra, *csv_files) if p.exists()] + ([newest_box(_box(save))] if _box(save) else []))
     return time.time() - last >= settle
 
 

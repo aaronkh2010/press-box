@@ -54,6 +54,14 @@ def mark_full_import(db_path: Path, html_dir: Path):
     con.close()
 
 
+def start_after(db_path: Path, when: float):
+    """After a fresh CSV import: box scores written after the dump (when) are the ones still to add."""
+    con = sqlite3.connect(db_path)
+    _set_meta(con, "box_mtime", when)
+    con.commit()
+    con.close()
+
+
 def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
     """Add box scores written since the last import. Returns how many games were added or updated."""
     H = Path(html_dir)
@@ -119,7 +127,10 @@ def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
                 df = pd.DataFrame(rows)
                 cols = [c[1] for c in con.execute(f'pragma table_info("{name}")')]
                 df = df[[c for c in df.columns if c in cols]]
-                df.to_sql(name, con, index=False, if_exists="append")
+                # a CSV dump writes these tables with headers only, so every column was created as text:
+                # an empty table is recreated from the real rows, which gives the columns their proper types
+                empty = cols and con.execute(f'select count(*) from "{name}"').fetchone()[0] == 0
+                df.to_sql(name, con, index=False, if_exists="replace" if empty else "append")
         # season totals (the player pages' career tables) and team records: only for games not counted before
         level = dict(zip(teams.team_id, teams.level))
         team_lid = dict(zip(teams.team_id, teams.league_id))
@@ -181,6 +192,7 @@ def _add_records(con, games):
         rec = pd.read_sql("select * from team_record", con).set_index("team_id")
     except Exception:
         return
+    rec["streak"] = rec["streak"].astype(object)  # a CSV dump stores it as a number; reports as "W2"
     for g in sorted(games, key=lambda g: g["date"]):
         h, a = int(g["home_team"]), int(g["away_team"])
         hr, ar = int(g.get("runs1") or 0), int(g.get("runs0") or 0)

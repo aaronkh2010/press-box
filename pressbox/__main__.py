@@ -194,7 +194,16 @@ def cmd_build(args):
         _layer_csv(save, data)
     else:
         print("  Source: CSV dump")
-        import_csv_dir(save.csv_dir, data / "league.db", force=args.reimport)
+        fresh = import_csv_dir(save.csv_dir, data / "league.db", force=args.reimport)
+        # OOTP keeps writing each sim day's box scores (online-league mode, or after any Create Reports): add the ones
+        # newer than the dump, so games, recaps and standings move forward between dumps
+        from .saves import box_dir
+        bd = box_dir(save)
+        if bd:
+            from .html_incremental import catch_up, start_after
+            if fresh and save.csv_time:
+                start_after(data / "league.db", save.csv_time.timestamp())
+            catch_up(bd, data / "league.db")
 
     league = League(data / "league.db", league_id=args.league, my_team=cfg.get("my_team") or save.name)
     print(f"  League: {league.name} ({len(league.team_ids)} teams), season {league.season}, date {league.today}")

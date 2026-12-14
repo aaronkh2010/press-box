@@ -63,6 +63,12 @@ def _mtime(p: Path) -> Optional[datetime]:
         return None
 
 
+def box_dir(save) -> Optional[Path]:
+    """The folder OOTP writes box scores to. They can appear before the full report set does (online-league mode)."""
+    d = Path(save.html_dir) if save.html_dir else save.path / "news" / "html"
+    return d if (d / "box_scores").is_dir() else None
+
+
 def _make(lg: Path, version: str) -> Save:
     from .html_import import find_report_dir
     csv_dir = find_csv_dir(lg)
