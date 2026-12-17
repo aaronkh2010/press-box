@@ -39,8 +39,10 @@ Nothing else to install: no Python, no command line.
    MLB save takes 5 to 15 minutes, because it writes a recap of every game played so far and a page for every player.
 3. Click **Open site**. Pick your favorite team on the dashboard: it gets the most coverage.
 
-After that, keep Press Box running while you play. After every sim day it adds the new games, and whenever you press
-Create Reports again it re-reads everything (trades, signings, injuries, ratings). Doing that once a game-week is plenty.
+After that, keep Press Box running while you play. It reads the save's own files whenever OOTP saves, so stats, scores,
+standings and news stay current with no online league mode needed (see [SAVE_FILES.md](SAVE_FILES.md)). Whenever you
+press Create Reports again it also re-reads what the save files don't cover yet (trades, contracts, injuries,
+ratings). Doing that once a game-week is plenty.
 For contracts, ratings and draft coverage, also run OOTP's **MS Access data dump** (in the game's database tools) now
 and then; Press Box picks it up on its own.
 

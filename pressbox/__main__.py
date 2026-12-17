@@ -54,6 +54,7 @@ DEFAULT_CONFIG = {
     "concurrency": 4,
     "my_team": None,               # team to feature ("none" for league-wide); defaults to a team named in the save name
     "staff": {},                   # e.g. {"LAA": {"name": "Jane Doe"}, "insider": {"name": "..."}}
+    "save_files": True,            # also read the save's own .dat files, so everything is current to the save date
 }
 
 
@@ -227,6 +228,14 @@ def cmd_build(args):
             except Exception as e:
                 print(f"  ! couldn't read this season's WAR from the MS Access dump: {type(e).__name__}: {e}")
 
+    if cfg.get("save_files", True) and not getattr(args, "no_save_files", False):
+        # bring stats, game logs, schedule, results and news up to the save's own date from its .dat files
+        try:
+            from .ootpdat import sync as dat_sync
+            dat_sync.apply(save.path, data / "league.db")
+        except Exception as e:
+            print(f"  ! couldn't read the save files: {type(e).__name__}: {e}")
+
     league = League(data / "league.db", league_id=args.league, my_team=cfg.get("my_team") or save.name)
     print(f"  League: {league.name} ({len(league.team_ids)} teams), season {league.season}, date {league.today}")
     if league.human_team_id:
@@ -356,6 +365,8 @@ def main(argv=None):
     b.add_argument("--source", choices=["auto", "html", "csv"], default="auto",
                    help="read OOTP's HTML reports or a CSV dump (default: whichever is newer)")
     b.add_argument("--team", help="favorite team for this build (to change it for good, use the team command)")
+    b.add_argument("--no-save-files", action="store_true",
+                   help="don't read the save's own .dat files (only the reports or dumps)")
     b.add_argument("--slug", help=argparse.SUPPRESS)
     b.set_defaults(fn=cmd_build)
     tm = sub.add_parser("team", help="show or change a save's favorite team")

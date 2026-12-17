@@ -141,7 +141,23 @@ def _stamp(save):
     return (report_stamp(save.html_dir) if html else None, int(newest_box(_box(save))) if _box(save) else 0,
             int(max(dump_time(save.csv_dir) or 0, stamp(find_dir(save.path)) or 0)),
             conf.stat().st_mtime if conf.exists() else 0, _draft_stamp(save),
-            (root / "press.json").stat().st_mtime if (root / "press.json").exists() else 0, _code_stamp())
+            (root / "press.json").stat().st_mtime if (root / "press.json").exists() else 0, _code_stamp(),
+            _dat_stamp(save, conf))
+
+
+def _dat_stamp(save, conf):
+    """The save files themselves (on unless a save's or the main press.json sets "save_files": false)."""
+    try:
+        on = True
+        for p in (_root() / "press.json", conf):  # the save's own setting wins
+            if p.exists():
+                on = json.loads(p.read_text()).get("save_files", on)
+        if not on:
+            return 0
+        from .ootpdat.sync import stamp
+        return int(stamp(save.path))
+    except (OSError, ValueError):
+        return 0
 
 
 def _draft_stamp(save):
@@ -170,7 +186,8 @@ def _settled(save, settle):
     csv_files = (list(save.csv_dir.glob("*.csv")) if save.csv_dir else []) + (list(acc.glob("*.sql")) if acc else [])  # wait for OOTP to finish writing a dump
     html = source_of(save) == "html"
     extra = [save.html_dir / "index.html"] if html else []
-    last = max([p.stat().st_mtime for p in (manifest, *extra, *csv_files) if p.exists()] + ([newest_box(_box(save))] if _box(save) else []))
+    dat = [save.path / "players.dat", save.path / "world.dat"] if _dat_stamp(save, _root() / "data" / save.slug / "press.json") else []
+    last = max([p.stat().st_mtime for p in (manifest, *extra, *csv_files, *dat) if p.exists()] + ([newest_box(_box(save))] if _box(save) else []))
     return time.time() - last >= settle
 
 
