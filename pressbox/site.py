@@ -825,7 +825,7 @@ class SiteBuilder:
                              org=org, others=[self.team_info(o) for o in orgs[1:2] if o != org], kind=kind,
                              label="Roster move" if kind == "other" and mlb_roster else "Restricted list" if "restricted list" in text else self.WIRE_TYPES.get(kind, "Other"), grade=grade, pre=pre, name=nm, post=post, pid=pid,
                              text=body, via=getattr(e, "via", "") or "",
-                             between=_between(getattr(e, "earliest", None), e.when) if getattr(e, "via", "") == "dump" else "",
+                             between=_between(getattr(e, "earliest", None), e.when) if getattr(e, "via", "") in ("dump", "save") else "",
                              article=art.get((e.when.date().isoformat(), org)) if grade != "minor" else None))
         rows.sort(key=lambda r: r["date"], reverse=True)
         self._wire_rows = rows

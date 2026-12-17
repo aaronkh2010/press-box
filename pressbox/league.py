@@ -873,7 +873,8 @@ class League:
     def events(self, table: str, days: Optional[int] = None, kinds=None) -> pd.DataFrame:
         """Transactions / OOTP news items, newest first. Only exists when imported from HTML reports."""
         if not self.has(table, "date", "text"):
-            if table in ("transactions", "transactions_all") and self.has("transactions_csv", "date", "text"):
+            if table in ("transactions", "transactions_all") and (self.has("transactions_csv", "date", "text")
+                                                                  or self.has("transactions_dat", "date", "text")):
                 # no reports, only data dumps: the moves worked out from the dumps are the whole feed
                 e = pd.DataFrame(columns=["date", "text", "kind", "team_ids", "player_ids"])
                 e["when"] = pd.to_datetime(e.date)
@@ -899,9 +900,9 @@ class League:
     def _with_dump_moves(self, ev: pd.DataFrame) -> pd.DataFrame:
         """Add moves worked out from OOTP's data dump (csv_overlay) that the reports don't list yet."""
         ev = ev.assign(via="")
-        if not self.has("transactions_csv", "date", "text"):
-            return ev
-        cx = self.q('select * from "transactions_csv"')
+        parts = [self.q(f'select * from "{t}"').assign(via=v) for t, v in (("transactions_csv", "dump"), ("transactions_dat", "save"))
+                 if self.has(t, "date", "text")]
+        cx = pd.concat([p for p in parts if len(p)], ignore_index=True) if any(len(p) for p in parts) else pd.DataFrame()
         if not len(cx):
             return ev
         cx["when"] = pd.to_datetime(cx.date, errors="coerce")
@@ -920,8 +921,21 @@ class League:
                 return r.text in texts
             o = first_org(r.team_ids)
             hits = seen.get((int(pid), r.kind, o), []) + seen.get((int(pid), "trade", o), [])
+            if getattr(r, "via", "") == "save":  # dated to the day (or a short range): the same move only if it's then
+                lo = pd.to_datetime(getattr(r, "earliest", None) or r.when, errors="coerce")
+                lo = r.when if pd.isna(lo) else lo
+                return any(lo - pd.Timedelta(days=1) <= h <= r.when + pd.Timedelta(days=1) for h in hits if pd.notna(h))
             return any(abs((h - r.when).days) <= 45 for h in hits if pd.notna(h))
-        cx = cx[~cx.apply(reported, axis=1)].assign(via="dump")
+        cx = cx[~cx.apply(reported, axis=1)]
+        # the same move worked out from both a dump and the save files: keep the dump's
+        if len(cx) and (cx.via == "save").any() and (cx.via == "dump").any():
+            d = cx[cx.via == "dump"]
+            dk = {}
+            for k in zip(d.player_ids.astype(str), d.kind, d.team_ids.astype(str), d.when):
+                dk.setdefault(k[:3], []).append(k[3])
+            dup = cx.apply(lambda r: r.via == "save" and any(abs((w - r.when).days) <= 45 for w in
+                                                             dk.get((str(r.player_ids), r.kind, str(r.team_ids)), []) if pd.notna(w)), axis=1)
+            cx = cx[~dup]
         return pd.concat([ev, cx], ignore_index=True) if len(cx) else ev
 
     def find_players_in(self, text: str, limit=6) -> List[int]:

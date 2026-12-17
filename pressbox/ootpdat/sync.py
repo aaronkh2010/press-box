@@ -128,6 +128,16 @@ def apply(folder, db_path, log=print, force=False) -> bool:
             _insert(con, "players", [{c: p[c] for c in ("player_id",) + _NEW} for p in players
                                      if p["player_id"] not in known], pc)
 
+        # transactions: what changed since the last sync (call-ups, trades, releases ...), see moves.py
+        n_moves = 0
+        try:
+            from . import moves as dat_moves
+            pnames = {p["player_id"]: " ".join(str(p.get(k) or "") for k in ("first_name", "last_name")).strip()
+                      for p in players}
+            n_moves = dat_moves.apply(con, folder, db_path, players, pnames, year, month, day)
+        except Exception as e:  # never let this stop the rest
+            log(f"  ! couldn't work out moves from the save files: {type(e).__name__}: {e}")
+
         # career lines: replace, keeping WAR (not stored in the save) from the base where the line matches. Past
         # seasons are replaced only when the decoded list agrees with the base on them (a few early-1900s and
         # Negro-league players' lists aren't picked out right yet); otherwise just this season's lines are.
@@ -259,7 +269,7 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         _meta(con, "dat_date", f"{year}-{month:02d}-{day:02d}")
         con.commit()
         log(f"  Save files: {len(players):,} players (active and retired), {n_lines:,} season lines, {n_games:,} new game lines, "
-            f"{sum(g['played'] for g in schedule):,} of {len(schedule):,} games played, {len(news):,} news items "
+            f"{sum(g['played'] for g in schedule):,} of {len(schedule):,} games played, {len(news):,} news items, {n_moves:,} new moves "
             f"({n_kept:,} older careers kept from the base), as of "
             f"{year}-{month:02d}-{day:02d} ({time.time() - t0:.0f}s)")
         return True

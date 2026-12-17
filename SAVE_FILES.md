@@ -25,9 +25,17 @@ On every build (by hand or by the auto-updater), after the usual import from rep
 5. **Reads the news**: `messages.dat` (who and what each item is about, and when) and the text in the
    `messages/` folder (headline and body). Items the database doesn't have are added (saves built from a CSV or
    MS Access dump; see "What's still missing" for saves built from reports).
-6. **Records what it read** (the files' modified time and the game date), so a build with nothing new skips this.
+6. **Works out transactions.** The save files keep no transaction log, so Press Box compares every player's team
+   and organization with the previous save (on a save's first run, OOTP's own `auto-save` copy, which holds the save
+   before the current one). Each change becomes a line in OOTP's own wording: call-ups and options, promotions and
+   demotions, trades (told from waiver claims by OOTP's news feed), releases, signings and retirements, plus the long
+   injuries the news feed reports. A move happened between two saves, so it's shown as "sometime between July 14
+   and July 16, from save"; once OOTP's next reports or dump list it, theirs is shown instead. Kept in
+   `data/<save>/dat_moves.json`.
+7. **Records what it read** (the files' modified time and the game date), so a build with nothing new skips this.
 
-Then the site is built from the database as always.
+Then the site is built from the database as always. OOTP only writes the save files when the game is saved, so
+the site is as current as your last save.
 
 ## How it works
 
@@ -77,11 +85,14 @@ that):
 1. **League structure**: leagues, sub-leagues, divisions, which division each team is in, parent clubs and levels.
    This is why a brand-new save still needs one Create Reports or dump to start.
 2. **Positions and roles** (starter, reliever, closer; a player's main position).
-3. **Contracts**: salaries, years, options, extensions.
+3. **Contracts**: salaries, years, options, extensions. (Found in the player records, with each year's salary,
+   but the block isn't decoded yet.)
 4. **Injuries, roster status** (active, 40-man, DL) and service time.
 5. **Ratings and potential.** The save files hold true ratings; the reports show your scouts' view, so they can't
    be matched exactly.
-6. **Trades and transactions** (`trades.dat` and the transaction log). News items about trades do come through.
+6. **Exact transaction details**: the save-file moves are dated to the range between two saves, and can't tell an
+   option from an outright assignment, a DFA from a release, or short injured-list stints (only the long injuries
+   OOTP's news covers). Contracts in trades and signings aren't shown.
 7. **Line scores and errors**: inning-by-inning scores, errors and play-by-play notes for games played since the
    last reports or dump. Those games show runs, hits and each player's line, but not the inning-by-inning
    score or the walk-off hitter.

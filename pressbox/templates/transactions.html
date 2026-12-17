@@ -18,7 +18,7 @@
 <tr class="wire-row g-{{ r.grade }}" data-kind="{{ r.kind }}" data-grade="{{ r.grade }}" data-day="{{ r.date }}" data-teams="{{ r.org or '' }}{% for o in r.others %},{{ o.team_id }}{% endfor %}">
   <td class="l wire-team">{% if r.team %}{{ m.tlink(r.team) }}{% endif %}</td>
   <td class="l"><span class="pill wire-kind k-{{ r.kind }}">{{ r.label }}</span></td>
-  <td class="l">{% if r.grade == 'big' %}<span class="wire-big" title="Big move">★</span> {% endif %}{{ r.pre }}{% if r.name %}<a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a>{% endif %}{{ r.post }}{% if r.article %} <a class="small" href="{{ R }}news/{{ r.article }}.html">Story →</a>{% endif %}{% if r.via == 'dump' %} <small class="muted" title="Worked out from OOTP's data dump. OOTP's next reports will have the official wording.">· {% if r.between %}sometime {{ r.between }}, {% endif %}from data dump</small>{% endif %}</td>
+  <td class="l">{% if r.grade == 'big' %}<span class="wire-big" title="Big move">★</span> {% endif %}{{ r.pre }}{% if r.name %}<a href="{{ R }}players/{{ r.pid }}.html">{{ r.name }}</a>{% endif %}{{ r.post }}{% if r.article %} <a class="small" href="{{ R }}news/{{ r.article }}.html">Story →</a>{% endif %}{% if r.via == 'dump' %} <small class="muted" title="Worked out from OOTP's data dump. OOTP's next reports will have the official wording.">· {% if r.between %}sometime {{ r.between }}, {% endif %}from data dump</small>{% elif r.via == 'save' %} <small class="muted" title="Worked out from the save files. OOTP's next reports will have the official wording.">· {% if r.between %}sometime {{ r.between }}, {% endif %}from save</small>{% endif %}</td>
 </tr>
 {% else %}<tr><td>No transactions on file.</td></tr>{% endfor %}
 </tbody></table>
