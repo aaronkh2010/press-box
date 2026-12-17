@@ -504,7 +504,7 @@ class MoreStories:
                 n += 1
             else:
                 break
-        hit = lambda tid: [self.bat_line(r) for _, r in self.bat[self.bat.team_id == tid].sort_values("ops", ascending=False).head(2).iterrows()] if len(self.bat) else []
+        hit = lambda tid: [self.bat_line(r) for _, r in self.regular_bats(tid).sort_values("ops", ascending=False).head(2).iterrows()]
         facts = dict(team=L.team(self.my)["full"], opponent=L.team(opp)["full"], games=n, home=bool(g.home_team == self.my),
                      starts=fmt(g.when, "%A, %B %-d"), team_standing=self.standing_blurb(self.my),
                      opp_standing=self.standing_blurb(opp), team_hitters=hit(self.my), opp_hitters=hit(opp))

@@ -52,8 +52,7 @@ class Analysis:
         st = self.standings.set_index("team_id") if len(self.standings) else pd.DataFrame()
         g = L.scored_games(regular_only=True)
         g = g[g.when.dt.year == L.season] if len(g) else g
-        post = L.scored_games()
-        post = post[(post.get("game_type", 0) == 3) & (post.when.dt.year == L.season)] if len(post) and "game_type" in post else post.iloc[0:0]
+        post = L.postseason_games()
 
         # team batting / pitching aggregates
         bat, pit = self.bat, self.pit

@@ -188,9 +188,22 @@ def apply(folder, db_path, log=print, force=False) -> bool:
             if table not in have:
                 continue
             rows = []
+            # the save files mark ordinary game-log lines split 0 (batting) and spring, postseason and All-Star
+            # pitching lines with their own splits; a database built from the reports files every line under 1, and
+            # the box scores read only that. So the save's usual split becomes the base's usual one, and when the
+            # base has only that one, every line does
+            splits = con.execute(f'select split_id from "{table}" group by split_id order by count(*) desc').fetchall()
+            top = splits[0] if splits else None
+            single = len(splits) == 1
+            seen = defaultdict(int)
             for p in players:
                 for x in p[key]:
-                    r = dict(x, player_id=p["player_id"], split_id=x.get("split_id", 1))
+                    seen[x.get("split_id", 1)] += 1
+            usual = max(seen, key=seen.get) if seen else None
+            for p in players:
+                for x in p[key]:
+                    sp = x.get("split_id", 1)
+                    r = dict(x, player_id=p["player_id"], split_id=top[0] if top is not None and (single or sp == usual) else sp)
                     r.pop("team_code", None)
                     if "ip" in r or key == "pitching_games":
                         r["outs"] = r.get("ip", 0) * 3 + r.get("ipf", 0)

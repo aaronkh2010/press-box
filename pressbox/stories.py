@@ -85,6 +85,16 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
             self.period_talk = self.month
 
     # ---------------------------------------------------------------- helpers
+    def regular_bats(self, tid) -> pd.DataFrame:
+        """A club's everyday hitters: no pitchers (unless they really hit, two-way players), and enough plate
+        appearances to mean something (40% of the club's leader, 30 at least)."""
+        b = self.bat[self.bat.team_id == tid] if len(self.bat) else self.bat
+        if not len(b):
+            return b
+        pit_ids = set(self.pit[self.pit.outs > 0].player_id) if len(self.pit) else set()
+        b = b[~b.player_id.isin(pit_ids) | (b.pa >= 100)]
+        return b[b.pa >= max(30, 0.4 * (b.pa.max() if len(b) else 0))]
+
     def team_label(self, tid):
         t = self.L.team(tid) or {}
         rec = ""
@@ -486,7 +496,9 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
             winner=L.team(winner)["full"], innings=int(g.innings), attendance=int(g.get("attendance", 0) or 0),
             line_score=ls, notable=notes, star_performers=stars, pitchers=pitchers,
             winner_standing=self.standing_blurb(winner), loser_standing=self.standing_blurb(int(g.loser)),
-            game_type={0: "regular season", 2: "spring training", 3: "postseason"}.get(int(g.get("game_type", 0) or 0), "exhibition"),
+            game_type=("futures game" if "Future" in (L.team(winner) or {}).get("full", "") else "all-star game")
+                      if L.is_allstar_game(g) else
+                      {0: "regular season", 2: "spring training", 3: "postseason"}.get(int(g.get("game_type", 0) or 0), "exhibition"),
             ootp_wire_story=(str(g.get("recap_title") or "") + ". " + str(g.get("recap_text") or ""))[:1500] if g.get("recap_text") else None,
         )
 

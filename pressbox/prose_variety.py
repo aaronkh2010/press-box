@@ -70,7 +70,8 @@ class VarietyProse:
         comeback = re.search(r"comeback from (\d+)", nt)
         nohit = any(x["kind"] in ("no_hitter", "perfect", "combined_no_hitter") for x in feats) or "NO-HITTER" in nt
         shutout = l["runs"] == 0
-        ctx = {"postseason": " in the postseason", "spring training": " in spring training"}.get(f.get("game_type"), "")
+        ctx = {"postseason": " in the postseason", "spring training": " in spring training",
+               "all-star game": " in the All-Star Game", "futures game": " in the Futures Game"}.get(f.get("game_type"), "")
         day = f["date"].split(",")[0]
         when = pk(f"on {day}", f"{day}", f"on {day}")
         inn = f" in {f['innings']} innings" if extra else ""

@@ -596,6 +596,11 @@ def game_flow(ls: dict, winner_side: str, pick=_first) -> str:
             lead_inn = i + 1
     big = max(range(len(w)), key=lambda i: w[i])
     bits = []
+    if w[big] >= 3 and lead_inn == big + 1:  # the big inning is the one that put them ahead: say it once
+        rally = a_an(str(num_word(w[big])) + "-run") + f" {ordinal(big + 1)}"
+        if trailed:
+            return cap(pick(f"{rally} inning brought them from behind for good", f"they came back with {rally}, and never trailed again")) + "."
+        return cap(pick(f"{rally} inning put them ahead to stay", f"{rally} gave them a lead they never gave up")) + "."
     if w[big] >= 3:
         bits.append(pick(f"{a_an(str(num_word(w[big])) + '-run')} {ordinal(big + 1)} inning did the most damage",
                          f"the big blow was {a_an(str(num_word(w[big])) + '-run')} {ordinal(big + 1)}",
@@ -609,6 +614,8 @@ def game_flow(ls: dict, winner_side: str, pick=_first) -> str:
         else:
             bits.append(pick(f"they took the lead for good in the {ordinal(lead_inn)}",
                              f"the go-ahead runs came in the {ordinal(lead_inn)}"))
+        if len(bits) == 2 and lead_inn < big + 1:  # tell it in order: the lead, then the big inning
+            bits.reverse()
     return cap(join(bits)) + "." if bits else ""
 
 

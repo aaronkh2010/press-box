@@ -15,6 +15,8 @@ TWO_WORD = ("Red Sox", "White Sox", "Blue Jays")
 
 def nick(team: str) -> str:
     team = team or ""
+    if "All-Star" in team or "Future Stars" in team:
+        return team
     for t in TWO_WORD:
         if team.endswith(t):
             return t
@@ -219,7 +221,8 @@ class Prose:
         else:
             head = self.pick(f"{W} beat {Lo}, {score}", f"{W} top {Lo}, {score}", f"{W} down {Lo}, {score}")
 
-        ctx = {"postseason": " in the postseason", "spring training": " in spring training"}.get(f.get("game_type"), "")
+        ctx = {"postseason": " in the postseason", "spring training": " in spring training",
+               "all-star game": " in the All-Star Game", "futures game": " in the Futures Game"}.get(f.get("game_type"), "")
         when = f["date"].split(",")[0]
         how = {True: "walked off", False: "beat"}["walk-off" in notes]
         lede = f"The {w['team']} {how} the {l['team']} {score}{ctx} on {when}"
@@ -872,7 +875,7 @@ class MoreProse:
                                  f"{c['hits']:,} hits, {c['hr']} home runs, {c['rbi']} RBI and {c['war']} WAR.")
                 else:
                     paras.append(f"{name} retires after {plural(c['seasons'], 'major league season')}, with a {c['w']}-{c['l']} record, "
-                                 f"a {c['era']} ERA, {c['k']:,} strikeouts" + (f", {c['sv']} saves" if c.get("sv") else "") + f" and {c['war']} WAR.")
+                                 f"{a_an(c['era'])} ERA, {c['k']:,} strikeouts" + (f", {c['sv']} saves" if c.get("sv") else "") + f" and {c['war']} WAR.")
         elif sub == "coach":
             head = f"{T} coaching staff: " + re.sub(r"\.$", "", t)[:70]
         else:

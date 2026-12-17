@@ -255,7 +255,7 @@ class ProspectStories:
         deadline = date(s, int(self.cfg.get("trade_deadline_month", 7)), int(self.cfg.get("trade_deadline_day", 31)))
         if len(reg) and reg.when.max().date() > deadline:
             marks.append(("deadline", "Trade Deadline", deadline + timedelta(days=1)))
-        if len(reg) and (self.is_offseason() or (len(g) and "game_type" in g.columns and (g.game_type == 3).any())):
+        if len(reg) and (self.is_offseason() or len(L.postseason_games())):
             marks.append(("final", "Season-End", reg.when.max().date()))
         marks = [m for m in marks if m[2] <= self.today]
         ed = None

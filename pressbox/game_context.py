@@ -31,6 +31,12 @@ def _ord_w(n):
     return f"{n}{suf}"
 
 
+def _aw(n):
+    """'a five' / 'an eight' / 'an 11'"""
+    w = _w(n)
+    return ("an " if str(w)[:1].lower() in "aeiou8" or str(w) in ("11", "18") else "a ") + str(w)
+
+
 def _w(n):
     return WORDS.get(int(n), str(int(n)))
 
@@ -208,7 +214,7 @@ def for_game(L, g) -> list:
         return []
     gid = int(g.game_id)
     x = ix["games"].get(gid)
-    if not x:
+    if not x or x["home"] in getattr(L, "allstar_ids", ()) or x["away"] in getattr(L, "allstar_ids", ()):
         return []
     team = lambda t: (L.team(t) or {}).get("full", "")  # noqa: E731
     from .prose import nick as _nick
@@ -242,9 +248,9 @@ def for_game(L, g) -> list:
             n = len(ids) if done else None          # series length, when we know it's over
             if done and k == n:
                 if n >= 2 and wins == n:
-                    add("sweep", win, f"completed a {_w(n)}-game sweep of the {Lo}", 4 + (n >= 4))
+                    add("sweep", win, f"completed {_aw(n)}-game sweep of the {Lo}", 4 + (n >= 4))
                 elif n >= 3 and losses == n - 1:
-                    add("avoid_sweep", win, f"avoided a {_w(n)}-game sweep by the {Lo}", 3)
+                    add("avoid_sweep", win, f"avoided {_aw(n)}-game sweep by the {Lo}", 3)
                 elif n >= 3 and n % 2 == 1 and wins == losses + 1:
                     add("rubber", win, f"won the rubber game of the {_w(n)}-game series against the {Lo}", 3)
                 elif n % 2 == 0 and wins == losses:
@@ -292,7 +298,7 @@ def for_game(L, g) -> list:
         if ll == 100:
             add("l100", lose, "lost their 100th game of the season", 3)
         if bw["streak"] <= -4:
-            add("snap", win, f"snapped a {_w(-bw['streak'])}-game losing streak", 2 + min(-bw["streak"] - 4, 4) * 0.4)
+            add("snap", win, f"snapped {_aw(-bw['streak'])}-game losing streak", 2 + min(-bw["streak"] - 4, 4) * 0.4)
         if bl["streak"] >= 5:
             add("end_streak", win, f"ended the {Lo}' {_w(bl['streak'])}-game winning streak", 2.5 + min(bl["streak"] - 5, 5) * 0.4)
         sk = st.get("streaks") or {}

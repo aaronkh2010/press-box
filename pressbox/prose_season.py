@@ -381,12 +381,12 @@ class SeasonProse:
                          + join(f"{s['pos']} ({ordinal(s['rank'])})" for s in f["weaknesses"]) + pk(" rank near the bottom of the league.", " are among the weakest units in baseball."))
         if f.get("bounce_back"):
             e = f["bounce_back"][0]
-            stat = f"a {e['actual']} wOBA against a {e['expected']} xwOBA" if e["kind"] == "bat" else f"a {e['actual']} ERA against a {e['expected']} xERA"
+            stat = f"a {e['actual']} wOBA against a {e['expected']} xwOBA" if e["kind"] == "bat" else f"{a_an(e['actual'])} ERA against {a_an(e['expected'])} xERA"
             paras.append(pk(f"**Bounce-back candidate.** {e['name']} had {stat} last season; the expected stats say better days are ahead.",
                             f"**Due for better luck.** {e['name']} was unlucky last year ({stat})."))
         if f.get("regress"):
             e = f["regress"][0]
-            stat = f"a {e['actual']} wOBA but a {e['expected']} xwOBA" if e["kind"] == "bat" else f"a {e['actual']} ERA but a {e['expected']} xERA"
+            stat = f"a {e['actual']} wOBA but a {e['expected']} xwOBA" if e["kind"] == "bat" else f"{a_an(e['actual'])} ERA but {a_an(e['expected'])} xERA"
             paras.append(pk(f"**Regression watch.** {e['name']} posted {stat} last season.",
                             f"**Can it last?** {e['name']} outran his expected stats last year ({stat})."))
         if f.get("prospects"):

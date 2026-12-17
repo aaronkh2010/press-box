@@ -182,7 +182,7 @@ class League:
                 t[c] = d
         t["city"] = t["name"].fillna("").astype(str)
         t["nickname"] = t["nickname"].fillna("").astype(str)
-        t["full"] = (t["city"] + " " + t["nickname"]).str.strip()
+        t["full"] = (t["city"] + " " + t["nickname"]).str.strip().str.replace(r"^The ", "", regex=True)  # "the The United States ..."
         t["abbr"] = t["abbr"].fillna("").astype(str)
         t.loc[t.abbr == "", "abbr"] = t["full"].str[:3].str.upper()
         slugs, used = [], set()
@@ -195,6 +195,7 @@ class League:
         t["slug"] = slugs
         self.all_teams = t.set_index("team_id", drop=False)
         real = t[pd.to_numeric(t["allstar_team"], errors="coerce").fillna(0) == 0] if "allstar_team" in t else t  # not the All-Star / Futures squads
+        self.allstar_ids = set(t.team_id) - set(real.team_id)
         self.teams = real[real.league_id == self.league_id].set_index("team_id", drop=False)
         self.team_ids = list(self.teams.team_id)
         # minor league affiliates whose parent is one of our teams
@@ -327,6 +328,18 @@ class League:
         g["when"] = pd.to_datetime(g.get("date"), errors="coerce")
         g = g[g.when.notna()].copy()
         return g
+
+    def postseason_games(self) -> pd.DataFrame:
+        """This season's playoff games between the league's own clubs (not the All-Star or Futures games, which
+        a data dump files under the same game type)."""
+        g = self.scored_games()
+        if not len(g) or "game_type" not in g.columns:
+            return g.iloc[0:0]
+        return g[(g.game_type == 3) & (g.when.dt.year == self.season) & g.home_team.isin(self.team_ids)
+                 & g.away_team.isin(self.team_ids)]
+
+    def is_allstar_game(self, g) -> bool:
+        return int(g.home_team) in self.allstar_ids or int(g.away_team) in self.allstar_ids
 
     def scored_games(self, start: Optional[date] = None, end: Optional[date] = None,
                      team_id=None, regular_only=False) -> pd.DataFrame:
