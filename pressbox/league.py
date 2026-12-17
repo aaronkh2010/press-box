@@ -134,8 +134,12 @@ class League:
             return cache[table]
         res = None
         if self.has(table, "split_id"):
-            vals = {int(r[0]) for r in self.con.execute(f'select distinct split_id from "{table}" limit 50') if r[0] is not None}
-            res = next((v for v in (1, 0) if v in vals), min(vals) if vals else None)
+            # the overall line is split 1 in some sources and 0 in others; when both turn up, the one with more
+            # lines is it (a stray line of the other must not empty every box score)
+            n = {int(r[0]): r[1] for r in self.con.execute(f'select split_id, count(*) from "{table}" group by split_id')
+                 if r[0] is not None}
+            both = [v for v in (1, 0) if v in n]
+            res = max(both, key=lambda v: n[v]) if both else (min(n) if n else None)
         cache[table] = res
         return res
 

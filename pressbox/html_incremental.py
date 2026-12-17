@@ -95,6 +95,16 @@ def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
         # first/last regular-season date per league and year, to type new non-regular games
         og = old_games.assign(dt=pd.to_datetime(old_games.date, errors="coerce"))
         games, bat, pit, score, hrs = [], [], [], [], []
+        # box lines take the split the table already uses for overall lines: 1 from the reports, but a CSV dump
+        # writes batting game logs as 0, and mixing the two empties one kind of box score or the other
+        usual = {}
+        for t in ("players_game_batting", "players_game_pitching_stats"):
+            try:
+                r = con.execute(f'select split_id from "{t}" where split_id in (0, 1) group by split_id '
+                                f'order by count(*) desc limit 1').fetchone()
+            except Exception:
+                r = None
+            usual[t] = int(r[0]) if r and r[0] is not None else 1
         fresh = set()  # games that weren't already counted as played
         for b in boxes:
             g = dict(b["game"])
@@ -113,9 +123,9 @@ def catch_up(html_dir: Path, db_path: Path, log=print) -> int:
                 fresh.add(gid)
             games.append(g)
             for r in b["bat"]:
-                bat.append(dict(r, league_id=lid, year=dt.year, level_id=1, split_id=1))
+                bat.append(dict(r, league_id=lid, year=dt.year, level_id=1, split_id=usual["players_game_batting"]))
             for r in b["pit"]:
-                pit.append(dict(r, league_id=lid, year=dt.year, level_id=1, split_id=1))
+                pit.append(dict(r, league_id=lid, year=dt.year, level_id=1, split_id=usual["players_game_pitching_stats"]))
             score += b["score"]
             hrs += b.get("hrs", [])
         ids = [int(g["game_id"]) for g in games]

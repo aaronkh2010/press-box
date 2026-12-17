@@ -200,15 +200,23 @@ def apply(folder, db_path, log=print, force=False) -> bool:
                 for x in p[key]:
                     seen[x.get("split_id", 1)] += 1
             usual = max(seen, key=seen.get) if seen else None
+            # lines the base already has stay as they are: box scores show them in the order they were stored
+            # (batting order, order of appearance), which the save files don't record. Only games it lacks are added.
+            con.execute(f'delete from "{table}" where game_id = 0 or game_id is null')  # misread lines, earlier versions
+            have_lines = set(con.execute(f'select player_id, game_id from "{table}" where year=?', (year,)))
             for p in players:
                 for x in p[key]:
+                    if not x.get("game_id") or x["year"] != year or (p["player_id"], x["game_id"]) in have_lines:
+                        continue
                     sp = x.get("split_id", 1)
                     r = dict(x, player_id=p["player_id"], split_id=top[0] if top is not None and (single or sp == usual) else sp)
                     r.pop("team_code", None)
                     if "ip" in r or key == "pitching_games":
                         r["outs"] = r.get("ip", 0) * 3 + r.get("ipf", 0)
                     rows.append(r)
-            con.execute(f'delete from "{table}" where year=? and player_id in (select player_id from _pids)', (year,))
+            # starters first, then by playing time (batting) or innings (pitching)
+            rows.sort(key=lambda r: (r["game_id"], r.get("team_id", 0), -r.get("gs", 0),
+                                     -(r.get("pa", 0) if key == "batting_games" else r.get("outs", 0))))
             _insert(con, table, rows, _cols(con, table))
             n_games += len(rows)
 
@@ -250,7 +258,7 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         _meta(con, "dat_sync", st)
         _meta(con, "dat_date", f"{year}-{month:02d}-{day:02d}")
         con.commit()
-        log(f"  Save files: {len(players):,} players (active and retired), {n_lines:,} season lines, {n_games:,} game lines, "
+        log(f"  Save files: {len(players):,} players (active and retired), {n_lines:,} season lines, {n_games:,} new game lines, "
             f"{sum(g['played'] for g in schedule):,} of {len(schedule):,} games played, {len(news):,} news items "
             f"({n_kept:,} older careers kept from the base), as of "
             f"{year}-{month:02d}-{day:02d} ({time.time() - t0:.0f}s)")
