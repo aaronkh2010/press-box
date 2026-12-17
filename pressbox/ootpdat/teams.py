@@ -1,8 +1,8 @@
-"""Read teams.dat from an OOTP 26 save folder (team ids, names and abbreviations so far).
+"""Read teams.dat from an OOTP 26 or 27 save folder (team ids, names and abbreviations so far).
 
 Each team record starts with a flag byte (0x20, 0x28, 0x38, 0xa8 seen), then int32 team_id and five
 strings: name, abbreviation, nickname, logo file and full name. A team with no city name (the Athletics) leaves
-the name out entirely. See FORMAT.md.
+the name out entirely, and in OOTP 27 a club with no logo (the minor-league clubs) leaves the logo out. See FORMAT.md.
 """
 from __future__ import annotations
 
@@ -44,6 +44,8 @@ def read_teams(folder) -> dict:
         logo = next((i for i, v in enumerate(vals[:4]) if v.lower().endswith(".png")), None)
         if logo == 2 and len(vals) >= 4:  # no city name
             vals = [""] + vals
+        elif logo is None and len(vals) >= 4 and vals[3] == f"{vals[0]} {vals[2]}".strip():
+            vals = vals[:3] + [""] + vals[3:4]  # no logo file (OOTP 27's minor-league clubs)
         elif logo != 3 or len(vals) < 5:
             continue
         if 1 <= len(vals[1]) <= 6 and vals[1].replace(".", "").replace("-", "").replace(" ", "").isalnum():

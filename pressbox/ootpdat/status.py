@@ -91,6 +91,8 @@ def injury(rec: bytes, year: int):
         if not year - 3 <= y <= year:
             continue
         left, total = struct.unpack("<i", m.group(5))[0], struct.unpack("<i", m.group(4))[0]
+        if not struct.unpack("<H", m.group(1))[0]:
+            continue  # no injury code: real-life history a new OOTP 27 save brings in, not a current injury
         if 0 < left <= 2000 and 0 <= total <= 2000 and (best is None or left > best["days_left"]):
             best = dict(days_left=left, days=total, injury_id=struct.unpack("<H", m.group(1))[0],
                         date=f"{y}-{m.group(7)[0]:02d}-{m.group(6)[0]:02d}")

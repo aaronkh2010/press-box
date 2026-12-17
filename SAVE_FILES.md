@@ -112,4 +112,6 @@ that):
 10. **Fielding stats**, awards, league history, the draft, coaches and finances.
 11. **About 200 old retired players' careers** (early-1900s and Negro-league players in historical saves), kept
     from the reports or dump.
-12. **Other OOTP versions.** Only OOTP 26 has been checked. OOTP 27 may change the format.
+12. **Other OOTP versions.** OOTP 26 is checked in full. An OOTP 27 save (not yet played) reads the same way:
+    the header layout, teams (27 leaves the logo file out for minor-league clubs), players, career stats, contracts,
+    schedule and news. Its stats, injuries and transactions after games are played aren't checked yet.
