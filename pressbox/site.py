@@ -757,10 +757,22 @@ class SiteBuilder:
     def page_injuries(self):
         inj = self.L.injuries()
         rows = inj.to_dict("records") if len(inj) else []
+        levels = {2: "Triple-A", 3: "Double-A", 4: "High-A", 5: "Single-A"}
+        majors = set(self.L.team_ids)
         for r in rows:
             r["team"] = self.team_info(r["org"])
-        rows.sort(key=lambda r: r["team"]["full"])
-        self.render("injuries.html", "injuries.html", rows=rows, title=f"Injury Report | {self.site_name}")
+            tid = int(r.get("team_id") or 0)
+            club = self.L.team(tid) or {}
+            r["major"] = tid in majors
+            lv = club.get("level")
+            r["level"] = levels.get(lv, "Rookie" if (lv or 0) >= 6 else "") if not r["major"] else ""
+            r["club"] = club.get("full", "") if not r["major"] else ""
+        # big leaguers first; in the minors, the higher level first
+        rows.sort(key=lambda r: (r["team"]["full"], -(r.get("days_out") or 0) if r["days_out"] == r["days_out"] else 0))
+        major = [r for r in rows if r["major"]]
+        order = {"Triple-A": 0, "Double-A": 1, "High-A": 2, "Single-A": 3, "Rookie": 4, "": 5}
+        minor = sorted([r for r in rows if not r["major"]], key=lambda r: (r["team"]["full"], order.get(r["level"], 5)))
+        self.render("injuries.html", "injuries.html", major=major, minor=minor, title=f"Injury Report | {self.site_name}")
 
     # ------------------------------------------------------------------ transaction wire
     WIRE_TYPES = {"trade": "Trade", "extension": "Extension", "signing": "Signing", "minor_signing": "Minor-league deal",
