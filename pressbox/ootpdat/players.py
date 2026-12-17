@@ -179,4 +179,7 @@ def read_players(folder, teams=None, file="players.dat", names=None):
         d["retired"] = int(file == "retired.dat")
         d["batting"], d["batting_games"] = stat_lists(rec, batting_line, year, teams)
         d["pitching"], d["pitching_games"] = stat_lists(rec, pitching_line, year, teams)
+        if file == "players.dat":
+            from .status import contract, injury
+            (d["contract"], d["extension"]), d["injury"] = contract(rec, pid), injury(rec, year)
         yield d

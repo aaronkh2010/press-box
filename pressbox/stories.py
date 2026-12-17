@@ -27,6 +27,7 @@ from .stories_season import SeasonStories
 from .stories_prospects import ProspectStories
 from . import box_feats
 from .stories_playerpr import PlayerRankStories
+from .stories_allstar import AllStarStories
 
 MILESTONES = {
     "bat": {"hr": [100, 200, 300, 400, 500, 600], "h": [1000, 1500, 2000, 2500, 3000], "rbi": [1000, 1500, 2000],
@@ -61,7 +62,8 @@ def _r(x, n=3):
     return int(round(float(x))) if n == 0 else round(float(x), n)
 
 
-class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats, SeasonStories, ProspectStories, PlayerRankStories):
+class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats, SeasonStories, ProspectStories, PlayerRankStories,
+                  AllStarStories):
     Story = None  # set below, after Story is defined
     _h = staticmethod(lambda t: _h(t))
 
@@ -257,7 +259,8 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
                    self.leaders_column, self.xstats_report, self.payroll_rankings, self.daily_roundup,
                    self.award_history, self.hof_watch, self.franchise_history,
                    self.draft_coverage, self.preseason_coverage, self.projection_check,
-                   self.prospect_coverage, self.draft_preview, self.box_feat_stories, self.player_power_rankings):
+                   self.prospect_coverage, self.draft_preview, self.box_feat_stories, self.player_power_rankings,
+                   self.allstar_coverage):
             if weekly and fn.__name__ in self.WEEKLY_FNS:
                 continue
             try:

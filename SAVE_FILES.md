@@ -32,7 +32,15 @@ On every build (by hand or by the auto-updater), after the usual import from rep
    injuries the news feed reports. A move happened between two saves, so it's shown as "sometime between July 14
    and July 16, from save"; once OOTP's next reports or dump list it, theirs is shown instead. Kept in
    `data/<save>/dat_moves.json`.
-7. **Records what it read** (the files' modified time and the game date), so a build with nothing new skips this.
+7. **Reads contracts and injuries** from each player's record: every year's salary, years, options, opt-outs,
+   no-trade clauses and bonuses, extensions signed but not started, and the current injury with its days left.
+   Checked against OOTP's CSV dump: years and salaries agree on 6,165 of 6,173 contracts, all 28 extensions match,
+   and days left agree to the day for 479 of 547 injured players (most of the rest within a day). A contract that
+   matches what the reports or dump already show is left alone, so a report-built save keeps its projected
+   arbitration years.
+8. **Writes All-Star coverage** from the news feed: the weekly fan-vote updates, the elected starters, the rosters
+   (with your club's All-Stars in a piece of their own) and the Prospects Game rosters.
+9. **Records what it read** (the files' modified time and the game date), so a build with nothing new skips this.
 
 Then the site is built from the database as always. OOTP only writes the save files when the game is saved, so
 the site is as current as your last save.
@@ -85,14 +93,16 @@ that):
 1. **League structure**: leagues, sub-leagues, divisions, which division each team is in, parent clubs and levels.
    This is why a brand-new save still needs one Create Reports or dump to start.
 2. **Positions and roles** (starter, reliever, closer; a player's main position).
-3. **Contracts**: salaries, years, options, extensions. (Found in the player records, with each year's salary,
-   but the block isn't decoded yet.)
-4. **Injuries, roster status** (active, 40-man, DL) and service time.
+3. **Injury names and roster status.** The save gives each injury as a code, so a new injury shows as "Injured"
+   with its days out until OOTP's news or reports name it. Roster status (active, 40-man, which injured list) and
+   service time aren't decoded.
+4. **Contracts for players traded with money retained** (OOTP splits these between two clubs); they're kept as the
+   reports or dump show them.
 5. **Ratings and potential.** The save files hold true ratings; the reports show your scouts' view, so they can't
    be matched exactly.
 6. **Exact transaction details**: the save-file moves are dated to the range between two saves, and can't tell an
    option from an outright assignment, a DFA from a release, or short injured-list stints (only the long injuries
-   OOTP's news covers). Contracts in trades and signings aren't shown.
+   OOTP's news covers). The contract terms themselves are read (see above).
 7. **Line scores and errors**: inning-by-inning scores, errors and play-by-play notes for games played since the
    last reports or dump. Those games show runs, hits and each player's line, but not the inning-by-inning
    score or the walk-off hitter.

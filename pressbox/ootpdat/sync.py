@@ -138,6 +138,14 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         except Exception as e:  # never let this stop the rest
             log(f"  ! couldn't work out moves from the save files: {type(e).__name__}: {e}")
 
+        # contracts and injuries (see status.py)
+        n_con = n_inj = 0
+        try:
+            from . import status as dat_status
+            n_con, n_inj = dat_status.apply(con, players)
+        except Exception as e:
+            log(f"  ! couldn't read contracts and injuries from the save files: {type(e).__name__}: {e}")
+
         # career lines: replace, keeping WAR (not stored in the save) from the base where the line matches. Past
         # seasons are replaced only when the decoded list agrees with the base on them (a few early-1900s and
         # Negro-league players' lists aren't picked out right yet); otherwise just this season's lines are.
@@ -263,13 +271,24 @@ def apply(folder, db_path, log=print, force=False) -> bool:
             known = {r[0] for r in con.execute("select message_id from messages")}
             _insert(con, "messages", [m for m in news if m["message_id"] not in known], _cols(con, "messages"))
 
+        # the news in full (a dump's messages table has subjects only, a report-built save has none): All-Star
+        # ballots and rosters come from these
+        con.execute("create table if not exists dat_news (message_id integer, date text, message_type integer, "
+                    "subject text, body text, player_ids text, team_ids text)")
+        con.execute("delete from dat_news")  # messages.dat holds the last couple of years: it's all rewritten
+        con.executemany("insert into dat_news values (?, ?, ?, ?, ?, ?, ?)",
+                        [(m["message_id"], m["date"], m.get("message_type"), m.get("subject") or "", m.get("body") or "",
+                          ",".join(str(m[f"player_id_{i}"]) for i in range(10) if m.get(f"player_id_{i}")),
+                          ",".join(str(m[f"team_id_{i}"]) for i in range(5) if m.get(f"team_id_{i}")))
+                         for m in news])
+
         if "leagues" in have and "current_date" in _cols(con, "leagues"):
             con.execute('update leagues set "current_date"=? where season_year=?', (f"{year}-{month:02d}-{day:02d}", year))
         _meta(con, "dat_sync", st)
         _meta(con, "dat_date", f"{year}-{month:02d}-{day:02d}")
         con.commit()
         log(f"  Save files: {len(players):,} players (active and retired), {n_lines:,} season lines, {n_games:,} new game lines, "
-            f"{sum(g['played'] for g in schedule):,} of {len(schedule):,} games played, {len(news):,} news items, {n_moves:,} new moves "
+            f"{sum(g['played'] for g in schedule):,} of {len(schedule):,} games played, {len(news):,} news items, {n_moves:,} new moves, {n_con:,} contract changes, {n_inj:,} injured "
             f"({n_kept:,} older careers kept from the base), as of "
             f"{year}-{month:02d}-{day:02d} ({time.time() - t0:.0f}s)")
         return True
