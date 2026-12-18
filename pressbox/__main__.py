@@ -17,6 +17,7 @@ import http.server
 import json
 import os
 import socketserver
+import sqlite3
 import sys
 import time
 import webbrowser
@@ -236,6 +237,15 @@ def cmd_build(args):
         except Exception as e:
             print(f"  ! couldn't read the save files: {type(e).__name__}: {e}")
 
+    if str(save.version).isdigit():  # which OOTP wrote the save: newer versions export more (Statcast data in 27)
+        try:
+            con = sqlite3.connect(data / "league.db")
+            con.execute("create table if not exists _meta(key text primary key, value text)")
+            con.execute("insert or replace into _meta values('ootp_version', ?)", (str(save.version),))
+            con.commit()
+            con.close()
+        except sqlite3.Error:
+            pass
     league = League(data / "league.db", league_id=args.league, my_team=cfg.get("my_team") or save.name)
     print(f"  League: {league.name} ({len(league.team_ids)} teams), season {league.season}, date {league.today}")
     if league.human_team_id:

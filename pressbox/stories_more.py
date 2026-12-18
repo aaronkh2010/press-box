@@ -51,6 +51,33 @@ class MoreStories:
     def _mlb_tids(self, team_ids) -> list:
         return [int(t) for t in str(team_ids).split(",") if t.strip().isdigit() and int(t) in self.L.team_ids]
 
+    def _last_season(self, kind):
+        c = self.__dict__.setdefault("_last_ss", {})
+        if kind not in c:
+            c[kind] = self.L.season_stats(kind, year=self.L.season - 1) if self.L.season else pd.DataFrame()
+        return c[kind]
+
+    def _cached_hist(self, what):
+        c = self.__dict__.setdefault("_tx_cache", {})
+        if what not in c:
+            if what == "injury":
+                c[what] = self._hist("transactions", kinds=["injury"])
+            else:
+                e = self._hist("transactions", kinds=None)
+                c[what] = e[e.text.str.contains(r"recalled|promoted|selected the contract|called up", case=False, regex=True)]
+        return c[what]
+
+    def _last_value_map(self):
+        if not hasattr(self, "_lvmap"):
+            v = {}
+            for k in ("bat", "pit"):
+                df = self._last_season(k)
+                if len(df) and "war" in df:
+                    for pid, w in df.groupby("player_id").war.sum().items():
+                        v[int(pid)] = max(v.get(int(pid), -9), float(w))
+            self._lvmap = v
+        return self._lvmap
+
     def _value_map(self):
         if not hasattr(self, "_vmap"):
             v = {}
@@ -236,21 +263,178 @@ class MoreStories:
             if not pids:
                 continue
             pid = pids[0]
-            val = vm.get(pid, -9)
+            val = vm.get(pid, self._last_value_map().get(pid, -9))  # before Opening Day: last season's value
             mine = tids[0] == self.my
             if not (mine or val >= 1.0):  # every club's regulars, not just stars
                 continue
             placed = e.kind == "injury"
             m = re.search(r"(\d+)-day injured list|(\d+)-day IL", e.text)
             p = L.player(pid) or {}
-            facts = dict(player=L.pname(pid), team=L.team(tids[0])["full"], placed=placed, text=e.text,
+            facts = dict(player=L.pname(pid), team=L.team(tids[0])["full"], placed=placed,
                          il_days=int(m.group(1) or m.group(2)) if m else None, date=fmt(e.when, "%B %-d, %Y"),
                          injury=p.get("injury_text") if placed and p.get("injury_is_injured") else None,
                          player_info=self._player_brief(pid))
+            facts.update(self._injury_context(pid, tids[0], e, placed, p))
             out.append(self.Story(id=f"injury-{e.date}-{self._h(e.text)}", kind="injury", section="Injuries",
                                   priority=(3.5 if placed else 2.5) + min(val, 6) * 0.4 + (3 if mine else 0) - min((self.today - e.when.date()).days / 20, 3),
                                   date=e.date, author=self.staff.beat.get(tids[0]) or self.staff.national["insider"],
                                   facts=facts, teams=tids[:1], players=[pid]))
+        return out
+
+    _NUM = r"(?:\d+(?:-\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    _NUM = r"(?:\d+(?:-\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    _OUT_RX = re.compile(r"\b(?:out|miss|missing|for)\b[^.]{0,40}?\b((?:about |another |at least |up to )?" + _NUM
+                         + r"(?: to \d+)? (?:days?|weeks?|months?))", re.I)
+    _DIAG_RXS = [re.compile(r, re.I) for r in (
+        r"diagnosed with ((?:an? |some )?[^.,;]+?)(?:[.,;]| on \d)",
+        r"\b(?:miss|out)\b[^.]{0,50}? with ((?:an? |some )?[^.,;]+?)[.,;]",
+        r"because of ((?:an? |some )?[^.,;\"]+?)[.,;]",
+        r"suffered ((?:an? |some )?[^.,;]+?)(?: on \d|[.,;])",
+        r"(?:He|She) has ((?:an? |some )?[^.,;]+?), sustained")]
+    _INJ_WORDS = re.compile(r"itis\b|inflam|strain|sprain|tear\b|torn|fractur|break|broken|bruis|contusion|chips|spasm|sore|"
+                            r"fatigue|surgery|impingement|concussion|hernia|compression|dislocat|rupture|injury|pull|stress|"
+                            r"blister|laceration|infection|cyst|spur|syndrome|setback|tightness|discomfort|disc\b|ligament|labrum", re.I)
+
+    @staticmethod
+    def _days_of(t):
+        words = "one two three four five six seven eight nine ten eleven twelve".split()
+        t = re.sub(r"\b(" + "|".join(words) + r")\b", lambda m: str(words.index(m.group(1).lower()) + 1), t or "", flags=re.I)
+        m = re.search(r"([\d]+)(?:-(\d+)| to (\d+))? (day|week|month)", t or "")
+        if not m:
+            return None
+        n = (int(m.group(1)) + int(m.group(2) or m.group(3) or m.group(1))) / 2
+        return int(n * {"day": 1, "week": 7, "month": 30}[m.group(4)])
+
+    def _injury_news_text(self, pid, when):
+        """OOTP's trainer report / clubhouse note on the injury (save-file news feed), within a few days of the move."""
+        L = self.L
+        if not L.has("dat_news", "body", "player_ids"):
+            return ""
+        if not hasattr(self, "_inj_news"):
+            n = L.q("select date, subject, body, player_ids from dat_news where body like '%injur%' or body like '%diagnosed%' "
+                    "or body like '%out of action%' or body like '%will be out%' or subject like '%Injur%'")
+            n["when"] = pd.to_datetime(n.date, errors="coerce")
+            self._inj_news = n
+        n = self._inj_news
+        n = n[n.player_ids.astype(str).str.split(",").map(lambda x: str(pid) in x)
+              & ((n.when - when).abs() <= pd.Timedelta(days=4))]
+        if not len(n):
+            return ""
+        return re.sub(r"<([^:>]+):[a-z]+#\d+>", r"\1", str(n.iloc[(n.when - when).abs().argmin()].body))
+
+    def _season_to_date(self, pid, before, pitcher):
+        """The player's regular-season line in games before `before` (this season), from the game logs."""
+        L = self.L
+        table = "players_game_pitching_stats" if pitcher else "players_game_batting"
+        if not L.has(table, "game_id", "player_id") or not L.has("games", "game_type"):
+            return None
+        sp = L._overall_split(table)
+        x = L.q(f"select x.* from {table} x join games g on g.game_id=x.game_id where x.player_id=? and g.game_type=0 "
+                f"and g.played=1 and g.date>=? and g.date<?" + (" and x.split_id=?" if sp is not None else ""),
+                [int(pid), f"{L.season}-01-01", str(before)[:10]] + ([sp] if sp is not None else []))
+        if not len(x):
+            return None
+        from .stats import add_batting_rates, add_pitching_rates
+        num = x.select_dtypes("number").drop(columns=[c for c in ("player_id", "game_id", "team_id", "split_id", "year",
+                                                                  "league_id", "level_id", "position") if c in x], errors="ignore")
+        row = num.sum().to_frame().T
+        if pitcher:
+            r = add_pitching_rates(row).iloc[0]
+            if not r.get("outs", 0):
+                return None
+            return dict(w=int(r.get("w", 0)), l=int(r.get("l", 0)), era=fmt_era(r.get("era")), k=int(r.get("k", 0)),
+                        sv=int(r.get("s", 0)), ip=r["ipd"], gs=int(r.get("gs", 0)), g=int(r.get("g", 0)), live=True)
+        r = add_batting_rates(row).iloc[0]
+        if not r.get("pa", 0):
+            return None
+        return dict(slash=f"{fmt_rate(r['avg'])}/{fmt_rate(r['obp'])}/{fmt_rate(r['slg'])}", hr=int(r.get("hr", 0)),
+                    rbi=int(r.get("rbi", 0)), sb=int(r.get("sb", 0)), pa=int(r.get("pa", 0)), g=int(r.get("g", 0)), live=True)
+
+    def _team_record_before(self, tid, before):
+        g = self.L.scored_games(regular_only=True)
+        g = g[(g.when < pd.Timestamp(before)) & (g.when.dt.year == self.L.season) & ((g.home_team == tid) | (g.away_team == tid))]
+        if not len(g):
+            return None
+        home = g.home_team == tid
+        won = ((home & (g.runs1 > g.runs0)) | (~home & (g.runs0 > g.runs1))).sum()
+        return int(won), int(len(g) - won)
+
+    def _injury_context(self, pid, tid, e, placed, p):
+        """Diagnosis, expected time out, the IL it means, his season so far, the club's record and earlier injuries."""
+        L = self.L
+        out = {}
+        pitcher = str(p.get("pos") or "").upper() in ("P", "SP", "RP", "CL") or p.get("position") == 1
+        news = self._injury_news_text(pid, e.when) if placed else ""
+        src = f"{e.text} {news}"
+        if placed:
+            for rx in self._DIAG_RXS:
+                d = rx.search(news or "")
+                if not d:
+                    continue
+                diag = re.sub(r" on \d+/\d+/\d+$", "", d.group(1).strip())
+                if (3 <= len(diag) <= 60 and self._INJ_WORDS.search(diag) and not re.match(r"(?:the|his|her|no|this|that)\b", diag, re.I)
+                        and not re.search(r"\b(?:been|will|out)\b", diag)):
+                    if re.match(r"(?:torn|fractured|broken|strained|sprained|bruised|pulled|dislocated|ruptured|herniated)\b", diag, re.I):
+                        diag = "a " + diag
+                    out["diagnosis"] = diag
+                    break
+            m = self._OUT_RX.search(news or "") or self._OUT_RX.search(e.text)
+            if m:
+                out["expected"] = m.group(1).strip()
+                days = self._days_of(out["expected"])
+                if days:
+                    out["expected_days"] = days
+                    out["expected_left"] = days - (self.today - e.when.date()).days
+                    out["return_by"] = fmt(e.when + pd.Timedelta(days=days), "%B %-d")
+                    if not re.search(r"\d+-day (?:injured list|IL)", e.text):
+                        out["il_guess"] = "60-day" if days > 60 else ("15-day" if pitcher else "10-day")
+                    out["season_ending"] = bool(e.when.year == L.season and e.when + pd.Timedelta(days=days) > pd.Timestamp(f"{L.season}-10-01")
+                                                and e.when.month >= 3)
+            left = max(int(p.get("injury_left") or 0), int(p.get("injury_dl_left") or 0))
+            if p.get("injury_is_injured") and left and (self.today - e.when.date()).days <= 120:
+                out["days_left_now"] = left
+                out["return_now"] = fmt(pd.Timestamp(self.today) + pd.Timedelta(days=left), "%B %-d")
+            elif not p.get("injury_is_injured") and (self.today - e.when.date()).days > 3:
+                out["healed"] = True
+        else:  # how long he was out
+            prev = self._cached_hist("injury")
+            prev = prev[(prev.when < e.when) & prev.text.str.contains(re.escape(L.pname(pid)), regex=True)]
+            if len(prev):
+                out["days_missed"] = int((e.when - prev.when.max()).days)
+        line = self._season_to_date(pid, e.when.date(), pitcher)
+        if line:
+            out["season"] = line
+        else:
+            last = self._last_season("pit" if pitcher else "bat")
+            r = last[last.player_id == pid] if len(last) else last
+            if len(r):
+                r = r.sort_values("pa" if "pa" in r else "outs", ascending=False).iloc[0]
+                if pitcher and r.get("outs", 0) or not pitcher and r.get("pa", 0) >= 30:
+                    out["last_season"] = self.pit_line(r) if pitcher else self.bat_line(r)
+                    out["last_season"]["live"] = False
+                    if pitcher:
+                        out["last_season"]["gs"], out["last_season"]["g"] = int(r.get("gs", 0)), int(r.get("g", 0))
+        rec = self._team_record_before(tid, e.when)
+        if rec:
+            out["team_record"] = f"{rec[0]}-{rec[1]}"
+            g = L.games_df()
+            if len(g) and "game_type" in g.columns:
+                left = g[(g.game_type == 0) & (g.when >= e.when) & (g.when.dt.year == L.season)
+                         & ((g.home_team == tid) | (g.away_team == tid))]
+                out["season_over"] = not len(left)
+        if L.has("players_injury_history", "player_id", "length"):
+            h = L.q("select date, length, day_to_day from players_injury_history where player_id=?", (int(pid),))
+            h["when"] = pd.to_datetime(h.date, errors="coerce")
+            h = h[(h.when < e.when - pd.Timedelta(days=5)) & (h.when >= e.when - pd.Timedelta(days=3 * 365))
+                  & (h.day_to_day.fillna(0) == 0) & (h.length.fillna(0) >= 2)]
+            if len(h):
+                out["prior_injuries"] = int(len(h))
+        # who took his spot: a call-up by the same club within a day
+        mv = self._cached_hist("callup")
+        mv = mv[(mv.team_ids.str.split(",").map(lambda x: str(tid) in x)) & ((mv.when - e.when).abs() <= pd.Timedelta(days=1))
+                & mv.text.str.contains(r"recalled|promoted|selected the contract|called up", case=False, regex=True)]
+        if placed and len(mv):
+            out["callup"] = mv.iloc[0].text.split(": ", 1)[-1].rstrip(".")
         return out
 
     # ------------------------------------------------------------------ roster moves (DFA, waivers, releases, arbitration, free agency)

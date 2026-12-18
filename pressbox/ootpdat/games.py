@@ -42,8 +42,10 @@ def _outs(x):
     return x.get("ip", 0) * 3 + x.get("ipf", 0)
 
 
-def with_results(schedule: list, players: list) -> list:
-    """Fill runs/hits/pitchers of record/starters/innings from the game logs (dump column names: '0' = away)."""
+def with_results(schedule: list, players: list, today: str = None) -> list:
+    """Fill runs/hits/pitchers of record/starters/innings from the game logs (dump column names: '0' = away).
+    Game ids are reused (spring training, other levels), so a game counts as played only on or before the save
+    date and only from lines filed under its own two teams."""
     bat = defaultdict(lambda: defaultdict(lambda: [0, 0]))   # gid -> team -> [runs, hits]
     pit = defaultdict(list)                                 # gid -> [(pid, team, line)]
     for p in players:
@@ -60,13 +62,18 @@ def with_results(schedule: list, players: list) -> list:
         g = dict(g, game_type=0, played=0, innings=0, runs0=0, runs1=0, hits0=0, hits1=0, errors0=0, errors1=0,
                  winning_pitcher=0, losing_pitcher=0, save_pitcher=0, starter0=0, starter1=0)
         gid = g["game_id"]
-        if gid in bat or gid in pit:
+        mine = {g["away_team"], g["home_team"]}
+        if today and str(g["date"]) > today:
+            pass
+        elif any(t in mine for t in bat.get(gid, ())) or any(t in mine for _, t, _ in pit.get(gid, ())):
             g["played"] = 1
             a, h = g["away_team"], g["home_team"]
             g["runs0"], g["hits0"] = bat[gid][a] if a in bat[gid] else (0, 0)
             g["runs1"], g["hits1"] = bat[gid][h] if h in bat[gid] else (0, 0)
             outs = defaultdict(int)
             for pid, team, x in pit[gid]:
+                if team not in mine:
+                    continue
                 outs[team] += _outs(x)
                 if x.get("w"):
                     g["winning_pitcher"] = pid

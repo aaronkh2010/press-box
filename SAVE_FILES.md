@@ -85,6 +85,27 @@ plus the save files finds exactly the same 3,682 stories as one built from the r
 **Speed.** Reading the save files adds about 15–50 seconds to a build, depending on the league's size (Cubs
 Historical, with 26,000 active and retired players, takes about 50).
 
+**Which OOTP wrote the save.** Every save file starts with `\0OOTP` and a version byte (26 for OOTP 26, 27 for
+OOTP 27). Press Box reads that byte, so a save is treated by the version that last saved it, wherever its folder is.
+A save carried over from OOTP 26 counts as an OOTP 27 save once OOTP 27 has saved it. The version is recorded in
+the save's database and shown at the start of each build ("Save: CUBBIES (OOTP 27)").
+
+**Statcast (OOTP 27 and later).** OOTP 27 tracks every ball in play's exit velocity (mph) and launch angle and
+shows Statcast stats in the game. The dump doesn't include OOTP's computed values, so Press Box works them out the
+same way from each plate appearance (`players_at_bat_batting_stats`):
+- **Barrel%**: 98+ mph at the right launch angle (26–30 degrees at 98 mph, widening to 8–50 at 116+).
+- **HardHit%**: 95+ mph. **EV**: average and maximum exit velocity.
+- **xBA, xSLG, xwOBA**: each ball in play gets the league's results for balls hit at the same speed and angle.
+  Strikeouts, walks and hit-by-pitches count as they happened.
+- **xERA**: a pitcher's xwOBA against, turned into runs per nine innings.
+- **FRV** (Fielding Run Value): OOTP's zone rating, arm and framing runs added up.
+
+They replace the box-score estimates once a player has 15 balls in play. They appear on the stats page (with an
+FRV table), on player pages and in the xStats column. Because the numbers are recomputed rather than read from
+OOTP, they can differ a little from what OOTP's screens show. OOTP 26 dumps have the same columns but not on a
+Statcast scale, so OOTP 26 saves keep the box-score xStats. The dump only holds the current season's plate
+appearances, so each season's numbers are kept in `data/<save>/statcast_<year>.pkl` once worked out.
+
 ## What's still missing
 
 Not decoded from the save files yet, so it still comes from the last reports or dump (and is only as current as

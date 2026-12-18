@@ -516,6 +516,7 @@ class SiteBuilder:
         return out
 
     def page_stats(self):
+        from .xstats import sc_fmt, statcast_for
         b = self.L.season_stats("bat")
         p = self.L.season_stats("pit")
         xb, xp = self.finder.xstats() if hasattr(self.finder, "xstats") else (pd.DataFrame(), pd.DataFrame())
@@ -525,15 +526,24 @@ class SiteBuilder:
             q = xb[xb.pa >= max(100, 3.1 * tg)].dropna(subset=["xwoba"]).sort_values("xwoba", ascending=False)
             xbat = [dict(pid=int(r.player_id), name=r["name"], team=self.team_info(r.team_id), pa=int(r.pa),
                          avg=fmt_rate(r.avg), xba=fmt_rate(r.xba), slg=fmt_rate(r.slg), xslg=fmt_rate(r.xslg),
-                         woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), babip=fmt_rate(r.babip), diff=float(r.woba_diff))
+                         woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), babip=fmt_rate(r.babip), diff=float(r.woba_diff), **sc_fmt(r))
                     for _, r in q.iterrows()]
         if len(xp):
             q = xp[xp.outs >= max(60, 3 * tg)].dropna(subset=["xera"]).sort_values("xera")
             xpit = [dict(pid=int(r.player_id), name=r["name"], team=self.team_info(r.team_id), ip=r.ipd,
                          era=fmt_era(r.era), fip=fmt_era(r.fip), xfip=fmt_era(r.xfip), xera=fmt_era(r.xera),
-                         babip=fmt_rate(r.babip), diff=float(r.era_diff)) for _, r in q.iterrows()]
+                         babip=fmt_rate(r.babip), diff=float(r.era_diff), **sc_fmt(r)) for _, r in q.iterrows()]
         xart = next((a for a in self.articles if a["kind"] == "xstats"), None)
-        self.render("stats.html", "stats.html", leaders=self._leaders(b, p), xbat=xbat, xpit=xpit, xart=xart,
+        statcast = any(r.get("ev") for r in xbat + xpit)
+        frv = []
+        sc = statcast_for(self.L, self.L.season)
+        if sc and sc.get("frv") is not None and len(sc["frv"]):
+            fr = sc["frv"]
+            for pid, v in list(fr.sort_values(ascending=False).head(10).items()) + list(fr.sort_values().head(5).items()):
+                pl = self.L.player(pid) or {}
+                frv.append(dict(pid=int(pid), name=self.L.pname(pid), team=self.team_info(pl.get("team_id")) if pl.get("team_id") in self.L.team_ids else None,
+                                pos=pl.get("pos", ""), frv=f"{v:+.1f}", good=v > 0))
+        self.render("stats.html", "stats.html", leaders=self._leaders(b, p), xbat=xbat, xpit=xpit, xart=xart, statcast=statcast, frv=frv,
                     title=f"Stats | {self.site_name}")
 
     def page_teams(self):

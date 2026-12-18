@@ -70,6 +70,14 @@ class League:
         self._load_players()
         self._detect_dates()
         self._detect_home_side()
+        self.ootp_version = self._meta_value("ootp_version")
+
+    def _meta_value(self, key):
+        try:
+            r = self.con.execute("select value from _meta where key=?", (key,)).fetchone()
+        except sqlite3.Error:
+            return None
+        return r[0] if r else None
 
     @staticmethod
     def match_team(teams: pd.DataFrame, text) -> Optional[int]:

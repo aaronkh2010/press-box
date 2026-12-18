@@ -73,7 +73,22 @@ def box_dir(save) -> Optional[Path]:
     return d if (d / "box_scores").is_dir() else None
 
 
+def file_version(lg: Path) -> Optional[str]:
+    """The OOTP version that last wrote a save, from its files' header: b'\\0OOTP' then one byte (26, 27, ...).
+    A save carried over from an older version is rewritten in the new format the first time it's saved there."""
+    for name in ("players.dat", "teams.dat", "world.dat"):
+        try:
+            with open(Path(lg) / name, "rb") as f:
+                h = f.read(6)
+        except OSError:
+            continue
+        if h[1:5] == b"OOTP" and 20 <= h[5] <= 60:
+            return str(h[5])
+    return None
+
+
 def _make(lg: Path, version: str) -> Save:
+    version = file_version(lg) or version
     from .html_import import find_report_dir
     csv_dir = find_csv_dir(lg)
     html_dir = find_report_dir(lg)

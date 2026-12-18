@@ -470,12 +470,14 @@ class AnalysisProse:
         paras = [intro]
 
         def bat_line(e):
+            sc = f"; {e['ev']} mph avg. exit velocity, {e['barrel']} barrels, {e['hardhit']} hard-hit" if e.get("ev") else ""
             return (f"**{e['name']}**, {nick(e['team'])}: {e['avg']} AVG / {e['slg']} SLG, but {e['xba']} xBA / {e['xslg']} xSLG "
-                    f"({e['woba']} wOBA, {e['xwoba']} xwOBA; {e['babip']} BABIP)")
+                    f"({e['woba']} wOBA, {e['xwoba']} xwOBA; {e['babip']} BABIP{sc})")
 
         def pit_line(e):
+            sc = f", {e['barrel']} barrels and {e['hardhit']} hard-hit against" if e.get("barrel") else ""
             return (f"**{e['name']}**, {nick(e['team'])}: {e['era']} ERA, {e['xera']} xERA, {e['fip']} FIP "
-                    f"({e['ip']} IP, {e['k_pct']}% K, {e['babip']} BABIP)")
+                    f"({e['ip']} IP, {e['k_pct']}% K, {e['babip']} BABIP{sc})")
 
         sec = [("Hitters who deserved better", f["bat_unlucky"], bat_line,
                 pk("Every hitter here made enough quality contact to expect more. If they keep doing what they're doing, the results should follow.",
@@ -500,6 +502,18 @@ class AnalysisProse:
                 f"{join(e['name'] for e in best[1:3])} next. On the mound, {bestp[0]['name']} leads with a {bestp[0]['xera']} xERA.",
                 f"By expected stats, {best[0]['name']} ({best[0]['xwoba']} xwOBA) is the game's best hitter and {bestp[0]['name']} "
                 f"({bestp[0]['xera']} xERA) its best pitcher."))
+        if f.get("statcast"):
+            lines = []
+            bl, ev, fr = f.get("barrel_leaders") or [], f.get("ev_leaders") or [], f.get("frv_leaders") or []
+            if bl:
+                lines.append(f"Barrel rate: {join(e['name'] + ' (' + e['barrel'] + ')' for e in bl[:3])}"
+                             f" (league {f['lg_barrel']}).")
+            if ev:
+                lines.append(f"Average exit velocity: {join(e['name'] + ' (' + e['ev'] + ' mph)' for e in ev[:3])} (league {f['lg_ev']} mph).")
+            if fr:
+                lines.append(f"Fielding Run Value: {join(e['name'] + ' (' + e['frv'] + ')' for e in fr[:3])}.")
+            if lines:
+                paras.append("### Statcast leaders\n\n" + "\n".join("- " + x for x in lines))
         mt = f.get("my_team") or {}
         if mt and (mt.get("lucky") or mt.get("unlucky")):
             T = nick(mt["team"])
@@ -507,9 +521,16 @@ class AnalysisProse:
             if mt.get("team_woba"):
                 s += f" As a group, the {T}' regulars have a {mt['team_woba']} wOBA against a {mt['team_xwoba']} xwOBA."
             paras.append(f"### Around the {T}\n\n{s}")
-        paras.append("*How it works: strikeouts, walks and most of a player's home run rate are kept as they happened. Hits on balls "
-                     "in play and extra-base hits are blended with the player's career rate and the league rate, weighted by sample "
-                     "size. xERA turns a pitcher's expected hits, walks and home runs into runs, scaled to this league.*")
+        if f.get("statcast"):
+            paras.append("*How it works: these are Statcast numbers from OOTP's batted-ball tracking. Every ball in play gets the "
+                         "league's results for balls hit at the same exit velocity and launch angle; strikeouts and walks count as "
+                         "they happened. A barrel is a ball hit 98 mph or harder at an ideal launch angle; hard-hit means 95 mph or "
+                         "more. xERA turns a pitcher's expected wOBA against into runs per nine innings. Players with too few balls "
+                         "in play fall back on box-score estimates.*")
+        else:
+            paras.append("*How it works: strikeouts, walks and most of a player's home run rate are kept as they happened. Hits on balls "
+                         "in play and extra-base hits are blended with the player's career rate and the league rate, weighted by sample "
+                         "size. xERA turns a pitcher's expected hits, walks and home runs into runs, scaled to this league.*")
         return dict(headline=head, dek=pk("Who's been lucky, who's been unlucky, and what to expect next.",
                                           "Expected stats separate skill from luck.", "Reading between the lines of the stat sheet."),
                     body="\n\n".join(paras))

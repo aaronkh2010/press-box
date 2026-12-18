@@ -80,7 +80,7 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         players = list(read_players(folder, teams, names=names))
         if (folder / "retired.dat").exists():
             players += read_players(folder, teams, "retired.dat", names)
-        schedule = with_results(read_schedule(folder, year), players)
+        schedule = with_results(read_schedule(folder, year), players, f"{year}-{month:02d}-{day:02d}")
         for g in schedule:  # All-Star and Futures teams aren't in teams.dat
             if g["home_team"] not in teams or g["away_team"] not in teams:
                 g["game_type"] = 4
@@ -241,6 +241,9 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         # schedule and results; a result the base already has wins (it has errors and the line score)
         if "games" in have:
             gc = _cols(con, "games")
+            # earlier versions marked future games played from another game's lines (ids get reused)
+            con.execute("update games set played=0 where played=1 and date>? and innings=0 and runs0=0 and runs1=0",
+                        (f"{year}-{month:02d}-{day:02d}",))
             played = {r[0] for r in con.execute("select game_id from games where played=1")}
             fresh = [g for g in schedule if g["game_id"] not in played
                      and (not known_teams or len(known_teams) < 2

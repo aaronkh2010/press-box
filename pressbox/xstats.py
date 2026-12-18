@@ -108,8 +108,43 @@ def batting_xstats(L, year=None, by_team=False) -> pd.DataFrame:
     x = pd.DataFrame(rows)
     keys = ["player_id", "team_id"] if by_team else ["player_id"]
     out = b.merge(x if by_team else x.drop(columns="team_id"), on=keys, how="left")
+    out = _with_statcast_bat(L, year, out)
     out["woba_diff"] = out.woba - out.xwoba
     out.attrs["lg"] = dict(babip=lg_babip, woba=float(np.nansum(out.woba * out.pa) / max(out.pa.sum(), 1)))
+    return out
+
+
+SC_MIN_BBE = 15   # balls in play before a player's Statcast numbers replace the box-score estimates
+SC_COLS = ["bbe", "avg_ev", "max_ev", "avg_la", "barrel_pct", "hardhit_pct", "sweet_pct", "barrels"]
+
+
+def statcast_for(L, year):
+    """OOTP 27+ batted-ball (Statcast) numbers for a season, cached on the League; {} when there are none."""
+    cache = L.__dict__.setdefault("_statcast", {})
+    if year not in cache:
+        try:
+            from .statcast import season
+            cache[year] = season(L, year)
+        except Exception:
+            import os
+            if os.environ.get("PRESSBOX_DEBUG"):
+                import traceback
+                traceback.print_exc()
+            cache[year] = {}
+    return cache[year]
+
+
+def _with_statcast_bat(L, year, out):
+    sc = statcast_for(L, year)
+    if not sc or "bat" not in sc or not len(sc["bat"]):
+        return out
+    b = sc["bat"].set_index("player_id")
+    for c in SC_COLS:
+        out[c] = out.player_id.map(b[c])
+    ok = out.bbe.fillna(0) >= SC_MIN_BBE
+    for c in ("xba", "xslg", "xwoba"):
+        out.loc[ok, c] = out.loc[ok, "player_id"].map(b[c])
+    out["statcast"] = ok
     return out
 
 
@@ -168,6 +203,16 @@ def pitching_xstats(L, year=None, by_team=False) -> pd.DataFrame:
     x = pd.DataFrame(rows)
     keys = ["player_id", "team_id"] if by_team else ["player_id"]
     out = p.drop(columns=[c for c in ("fip",) if c in p.columns]).merge(x if by_team else x.drop(columns="team_id"), on=keys, how="left")
+    sc = statcast_for(L, year)
+    if sc and "pit" in sc and len(sc["pit"]):
+        q = sc["pit"].set_index("player_id")
+        for c in SC_COLS + ["xwoba", "woba"]:
+            out[c + "_against" if c in ("xwoba", "woba") else c] = out.player_id.map(q[c])
+        ok = out.bbe.fillna(0) >= SC_MIN_BBE
+        from .statcast import xera_from_xwoba
+        x = xera_from_xwoba(out.rename(columns={"xwoba_against": "xwoba"}), float(sc["lg"]["woba"]), lg_era)
+        out.loc[ok, "xera"] = x[ok]
+        out["statcast"] = ok
     out["era_diff"] = out.era - out.xera
     out.attrs["lg"] = dict(era=lg_era, babip=lg_babip, fip_const=c_fip)
     return out
@@ -199,7 +244,7 @@ class XStats:
                 d = float(r.woba - r.xwoba)
                 out["bat"] = dict(pa=int(r.pa), avg=fmt_rate(r.avg), xba=fmt_rate(r.xba), slg=fmt_rate(r.slg), xslg=fmt_rate(r.xslg),
                                   woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), babip=fmt_rate(r.babip), xbabip=fmt_rate(r.xbabip),
-                                  diff=round(d, 3),
+                                  diff=round(d, 3), **sc_fmt(r),
                                   luck="lucky" if d >= 0.020 and r.pa >= 250 else "unlucky" if d <= -0.020 and r.pa >= 250
                                   else "earned")
         if len(xp) and pid in set(xp.player_id):
@@ -208,7 +253,7 @@ class XStats:
                 d = float(r.era - r.xera)
                 big = r.outs >= 150
                 out["pit"] = dict(ip=round(r.outs / 3), era=fmt_era(r.era), xera=fmt_era(r.xera), fip=fmt_era(r.fip), xfip=fmt_era(r.xfip),
-                                  babip=fmt_rate(r.babip), diff=round(d, 2),
+                                  babip=fmt_rate(r.babip), diff=round(d, 2), **sc_fmt(r),
                                   luck="lucky" if d <= -0.60 and big else "unlucky" if d >= 0.60 and big else "earned")
         return out
 
@@ -242,12 +287,14 @@ class XStats:
         def bat(r):
             return dict(name=r["name"], team=L.team(r.team_id)["full"], pid=int(r.player_id), pa=int(r.pa),
                         avg=fmt_rate(r.avg), xba=fmt_rate(r.xba), slg=fmt_rate(r.slg), xslg=fmt_rate(r.xslg),
-                        woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), babip=fmt_rate(r.babip), diff=round(float(r.woba_diff), 3))
+                        woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), babip=fmt_rate(r.babip), diff=round(float(r.woba_diff), 3),
+                        **sc_fmt(r))
 
         def pit(r):
             return dict(name=r["name"], team=L.team(r.team_id)["full"], pid=int(r.player_id), ip=r.ipd,
                         era=fmt_era(r.era), xera=fmt_era(r.xera), fip=fmt_era(r.fip), xfip=fmt_era(r.xfip),
-                        babip=fmt_rate(r.babip), k_pct=round(100 * float(r.k_pct)), diff=round(float(r.era_diff), 2))
+                        babip=fmt_rate(r.babip), k_pct=round(100 * float(r.k_pct)), diff=round(float(r.era_diff), 2),
+                        **sc_fmt(r))
 
         qb = xb[xb.pa >= min_pa].dropna(subset=["xwoba"])
         qp = xp[xp.outs >= min_outs].dropna(subset=["xera"])
@@ -263,6 +310,19 @@ class XStats:
             best_xwoba=[bat(r) for _, r in qb.sort_values("xwoba", ascending=False).head(5).iterrows()],
             best_xera=[pit(r) for _, r in qp.sort_values("xera").head(5).iterrows()],
         )
+        if "bbe" in xb.columns and xb.bbe.fillna(0).ge(SC_MIN_BBE).any():
+            facts["statcast"] = True
+            sc = statcast_for(L, L.season)
+            lgsc = sc.get("lg", {})
+            facts["lg_barrel"], facts["lg_hardhit"], facts["lg_ev"] = pct(lgsc.get("barrel_pct")), pct(lgsc.get("hardhit_pct")), f"{lgsc.get('avg_ev', 0):.1f}"
+            qs = xb[xb.bbe.fillna(0) >= max(SC_MIN_BBE, 0.6 * min_pa)]
+            facts["barrel_leaders"] = [bat(r) for _, r in qs.sort_values("barrel_pct", ascending=False).head(5).iterrows()]
+            facts["ev_leaders"] = [bat(r) for _, r in qs.sort_values("avg_ev", ascending=False).head(5).iterrows()]
+            frv = sc.get("frv")
+            if frv is not None and len(frv):
+                facts["frv_leaders"] = [dict(name=L.pname(pid), pid=int(pid), frv=f"{v:+.1f}",
+                                             team=L.team((L.player(pid) or {}).get("team_id"))["full"] if (L.player(pid) or {}).get("team_id") in L.team_ids else "")
+                                        for pid, v in frv.sort_values(ascending=False).head(5).items()]
         mine = self.team_x(self.my) if getattr(self, "my", None) else {}
         if mine:
             facts["my_team"] = dict(team=L.team(self.my)["full"], **mine)
@@ -282,14 +342,35 @@ def season_x_rows(L, year) -> dict:
         for r in b.itertuples():
             if r.pa >= 20 and pd.notna(r.xwoba):
                 out[("bat", int(r.player_id), int(r.team_id))] = dict(woba=fmt_rate(r.woba), xwoba=fmt_rate(r.xwoba), xba=fmt_rate(r.xba),
-                                                       xslg=fmt_rate(r.xslg), babip=fmt_rate(r.babip) if pd.notna(r.babip) else "")
+                                                       xslg=fmt_rate(r.xslg), babip=fmt_rate(r.babip) if pd.notna(r.babip) else "",
+                                                       **sc_fmt(r))
     p = pitching_xstats(L, year, by_team=True)
     if len(p):
         for r in p.itertuples():
             if r.outs >= 30 and pd.notna(r.xera):
                 out[("pit", int(r.player_id), int(r.team_id))] = dict(fip=fmt_era(r.fip), xfip=fmt_era(r.xfip), xera=fmt_era(r.xera),
-                                                       babip=fmt_rate(r.babip) if pd.notna(r.babip) else "")
+                                                       babip=fmt_rate(r.babip) if pd.notna(r.babip) else "",
+                                                       **sc_fmt(r))
+    frv = statcast_for(L, year).get("frv")
+    if frv is not None and len(frv):
+        for k in [k for k in out if k[0] == "bat"]:
+            if k[1] in frv.index:
+                out[k]["frv"] = f"{frv[k[1]]:+.1f}"
     return out
+
+
+def pct(x, digits=1):
+    return f"{100 * float(x):.{digits}f}%" if x is not None and pd.notna(x) else ""
+
+
+def sc_fmt(r) -> dict:
+    """Formatted Statcast numbers from an xStats row (OOTP 27+), or {} when the player has too few balls in play."""
+    bbe = getattr(r, "bbe", None) if not isinstance(r, dict) else r.get("bbe")
+    if bbe is None or pd.isna(bbe) or bbe < SC_MIN_BBE:
+        return {}
+    g = (lambda k: r.get(k)) if isinstance(r, dict) else (lambda k: getattr(r, k, None))
+    return dict(bbe=int(bbe), ev=f"{g('avg_ev'):.1f}", maxev=f"{g('max_ev'):.1f}", barrel=pct(g("barrel_pct")),
+                hardhit=pct(g("hardhit_pct")), sweet=pct(g("sweet_pct")))
 
 
 def all_seasons_x(L) -> dict:

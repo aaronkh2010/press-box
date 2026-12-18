@@ -798,21 +798,75 @@ class MoreProse:
         P, T = f["player"], nick(f["team"])
         info = f.get("player_info") or {}
         pos = info.get("pos", "")
+        Ln = surname(P)
+        paras = []
         if f["placed"]:
-            il = f"{f['il_days']}-day injured list" if f.get("il_days") else "injured list"
+            days = f.get("il_days")
+            il = f"{days}-day injured list" if days else "injured list"
             head = self.pick(f"{T} place {P} on {il}", f"{P} lands on the {il}", f"Injury sidelines {T}' {P}")
-            paras = [f"The {f['team']} placed {pos} {P} on the {il} on {f['date']}."]
-            if f.get("injury"):
-                paras.append(f"The injury: {f['injury']}.")
-            if (f.get("il_days") or 0) >= 60:
-                paras.append(f"A move to the 60-day list means {P} will miss significant time.")
+            paras.append(f"The {f['team']} placed {pos} {P} on the {il} on {f['date']}.")
+            # the injury and how long
+            diag = f.get("diagnosis") or f.get("injury")
+            exp = f.get("expected")
+            setback = bool(diag and re.match(r"(?:a )?setback", diag, re.I))
+            if setback:
+                diag = re.sub(r"^(?:a )?setback in (?:his|her) recovery from ", "", diag, flags=re.I)
+                paras.append(f"It's a setback in {Ln}'s recovery from {a_an(diag) if diag.split()[0].endswith('ed') else diag}"
+                             + (f". He's expected to be out {exp}." if exp else "."))
+            elif diag and exp:
+                paras.append(self.pick(f"The diagnosis: {diag}. He's expected to be out {exp}.",
+                                       f"The diagnosis is {diag}, with a timetable of {exp}.",
+                                       f"Team trainers diagnosed {Ln} with {diag}; he's expected to miss {exp}."))
+            elif diag:
+                paras.append(f"The diagnosis: {diag}.")
+            elif exp:
+                paras.append(f"He's expected to be out {exp}.")
+            if f.get("return_by"):
+                guess = f.get("il_guess") if not days else None
+                paras.append(f"That timeline puts his return around {f['return_by']}"
+                             + (", long enough for a move to the 60-day injured list." if guess == "60-day"
+                                else f", past the minimum stay on the {guess} injured list." if guess and (f.get("expected_days") or 0) > int(guess[:2]) + 3
+                                else "."))
+            if not f.get("return_by") and (f.get("days_left_now") or 0) > 60 and not days:
+                paras.append("That's long enough for a move to the 60-day injured list.")
+            if f.get("season_ending"):
+                paras.append(f"His season is likely over.")
+            elif (days or 0) >= 60 or f.get("il_guess") == "60-day":
+                paras.append(f"{Ln} will miss significant time.")
+            if f.get("days_left_now") and abs((f.get("expected_left") or -99) - f["days_left_now"]) > 4:
+                paras.append(f"As of now, he's about {plural(f['days_left_now'], 'day')} from returning (around {f['return_now']}).")
+            elif f.get("healed"):
+                paras.append("He has since recovered.")
+            if f.get("prior_injuries"):
+                paras.append(f"It's {Ln}'s {ordinal(f['prior_injuries'] + 1)} significant injury in the last three years.")
         else:
             head = self.pick(f"{P} back from the injured list", f"{T} activate {P}", f"{P} returns to {T} lineup" if pos != "P" else f"{P} returns to {T} staff")
-            paras = [f"The {f['team']} activated {pos} {P} from the injured list on {f['date']}."]
-        tail = _season_tail(info, "on the season")
-        if tail:
-            paras.append(tail)
-        paras.append(f"*Transaction: {f['text'].split(': ', 1)[-1]}*")
+            paras.append(f"The {f['team']} activated {pos} {P} from the injured list on {f['date']}.")
+            if f.get("days_missed"):
+                paras.append(f"He missed {plural(f['days_missed'], 'day')}.")
+        # his season so far, and what the club loses (or gets back)
+        ss, ls = f.get("season"), f.get("last_season")
+        if ss:
+            if "slash" in ss:
+                line = f"{Ln} was hitting {ss['slash']} with {plural(ss['hr'], 'homer') if ss['hr'] else 'no homers'} and {ss['rbi']} RBI in {plural(ss['g'], 'game')}"
+            else:
+                role = ("a starter" if ss.get("gs", 0) >= max(1, ss.get("g", 0)) * 0.5 else "a reliever")
+                line = (f"{Ln} was {ss['w']}-{ss['l']} with a {ss['era']} ERA and {plural(ss['k'], 'strikeout')} "
+                        f"in {ss['ip']} innings as {role}" + (f", with {plural(ss['sv'], 'save')}" if ss.get("sv", 0) >= 3 else ""))
+            if not f["placed"]:
+                line = line.replace(" was ", " had been ", 1)
+            paras.append(line + " before " + ("the injury." if f["placed"] else "he got hurt."))
+        elif ls:
+            paras.append(f"He hasn't played a regular-season game yet this year. Last season, {Ln} {season_line(ls)}.")
+        else:
+            tail = _season_tail(info, "on the season")
+            if tail:
+                paras.append(tail)
+        rec = f.get("team_record")
+        if rec:
+            paras.append(f"The {T} finished {rec}." if f.get("season_over") else f"The {T} are {rec} so far.")
+        if f.get("callup"):
+            paras.append(f"In a corresponding move: {f['callup']}.")
         return dict(headline=head, dek=f"{f['team']} injury update", body="\n\n".join(paras))
 
     def k_moves(self):
