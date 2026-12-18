@@ -9,7 +9,8 @@ from . import prose_season  # noqa: F401  (draft and preseason writers)
 from . import prose_prospects  # noqa: F401  (prospect rankings, mock drafts)
 from . import prose_playerpr  # noqa: F401  (weekly hitter and pitcher rankings)
 from . import prose_allstar  # noqa: F401  (All-Star ballots, starters and rosters)
-from . import prose_variety  # noqa: F401  (varied recaps, box-score feats, fresh ledes; load last)
+from . import prose_variety  # noqa: F401  (varied recaps, box-score feats, fresh ledes)
+from . import prose_postseason  # noqa: F401  (series previews and results, playoff recaps; load last)
 import re
 import threading
 

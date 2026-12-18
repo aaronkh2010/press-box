@@ -237,3 +237,19 @@ table.sortable th.sorted::after { content: " ▾"; }
 .devnow{display:inline-block;height:100%;background:var(--accent,#1b4d8f)}
 .devgap{display:inline-block;height:100%;background:var(--accent,#1b4d8f);opacity:.3}
 .xbox p{margin:.3em 0}
+
+/* postseason bracket */
+.ps-champ { font-size: 18px; margin: 0 0 18px; display: flex; align-items: center; gap: 8px; }
+.ps-bracket { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 18px; overflow-x: auto; align-items: start; }
+.ps-round h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 10px; }
+.ps-series { background: var(--card); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); border-top: 3px solid var(--accent); }
+.ps-series.ps-final { border-top-width: 5px; }
+.ps-series h3 { font-size: 13px; margin: 0 0 6px; }
+.ps-team { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.ps-team a { flex: 1; color: inherit; }
+.ps-team.ps-won { font-weight: 700; }
+.ps-wins { font-variant-numeric: tabular-nums; font-weight: 700; }
+.ps-games { margin: 6px 0 4px; padding-left: 0; list-style: none; font-size: 12px; }
+.ps-games li { padding: 1px 0; }
+.ps-links { margin: 4px 0 0; font-size: 13px; }
+@media (max-width: 700px) { .ps-bracket { grid-auto-flow: row; } }

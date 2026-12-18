@@ -148,7 +148,7 @@ class SiteBuilder:
         html = self.env.get_template(template).render(
             R=R, site=self.site_name, league=self.L, today=self.L.today, nav_teams=self.nav_teams,
             ticker=self.ticker, T=self.team_info, team_url=lambda tid: f"{R}teams/{(self.L.team(tid) or {}).get('slug', '')}.html",
-            human=self.L.human_team_id, save_slug=self.save_slug, **ctx)
+            human=self.L.human_team_id, save_slug=self.save_slug, has_postseason=getattr(self, "has_postseason", False), **ctx)
         dest = self.out / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(html, encoding="utf-8")
@@ -225,12 +225,14 @@ class SiteBuilder:
             for p in a.get("players") or []:
                 self.by_player_articles[p].append(a)
 
+        self.has_postseason = bool(self.finder.ps_bracket()) if hasattr(self.finder, "ps_bracket") else False
         log("  Rendering pages ...")
         self._prefetch = None
         self._prefetch_boxes(season_games)
         self.page_articles()
         self.page_scores(season_games)
         self.page_standings()
+        self.page_postseason()
         self.page_stats()
         self.page_teams()
         self._write_live_js()
@@ -369,7 +371,7 @@ class SiteBuilder:
         sections = defaultdict(list)
         for a in self.articles:
             sections[a["section"]].append(a)
-        order = ["News", "Scores", "Hot Stove", "Transactions", "Teams", "Features", "Free Agency", "Injuries", "Stats", "Prospects"]
+        order = ["News", "Postseason", "Scores", "Hot Stove", "Transactions", "Teams", "Features", "Free Agency", "Injuries", "Stats", "Prospects"]
         names = sorted(sections, key=lambda x: order.index(x) if x in order else 99)
         self.render("news.html", "news/index.html", sections=dict(sections), section_names=names, articles=self.articles,
                     title=f"News | {self.site_name}")
@@ -487,6 +489,27 @@ class SiteBuilder:
                 r["team"] = self.team_info(r["team_id"])
             groups.append(dict(sub=dn["sub"].get(sub, ""), name=dn["div"].get((sub, div), "Division"), rows=rows))
         return groups
+
+    def page_postseason(self):
+        """The bracket: every series by round, game by game, with its preview and result stories."""
+        br = self.finder.ps_bracket() if hasattr(self.finder, "ps_bracket") else []
+        if not br:
+            return
+        by_id = {a["id"]: a for a in self.articles}
+        rounds = defaultdict(list)
+        for s in br:
+            a, b = s["teams"]
+            games = [dict(no=g["no"], game_id=g["game_id"], date=g["when"].strftime("%b %-d"),
+                          away=self.team_info(g["away"]), home=self.team_info(g["home"]), ar=g["ar"], hr=g["hr"],
+                          winner=g["winner"], recap=self._recap_by_game.get(g["game_id"])) for g in s["games"]]
+            rounds[(s["rnd"], s["round"])].append(dict(
+                name=s["full_round"], best_of=s["best_of"], done=s["done"], winner=s["winner"], final=s["final"],
+                teams=[dict(t=self.team_info(t), wins=s["wins"].get(t, 0), won=s["winner"] == t) for t in (a, b)],
+                games=games, preview=by_id.get(f"ps-preview-{s['id']}"), result=by_id.get(f"ps-result-{s['id']}")))
+        cols = [dict(name=k[1], series=v) for k, v in sorted(rounds.items())]
+        champ = self.finder.ps_champion()
+        self.render("postseason.html", "postseason.html", rounds=cols, season=self.L.season,
+                    champion=self.team_info(champ) if champ else None, title=f"Postseason | {self.site_name}")
 
     def page_standings(self):
         self.render("standings.html", "standings.html", groups=self._standings_groups(), title=f"Standings | {self.site_name}")

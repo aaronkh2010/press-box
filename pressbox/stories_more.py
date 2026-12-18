@@ -118,6 +118,10 @@ class MoreStories:
         for _, row in keep.iterrows():
             facts = self.game_facts(row)
             gid = int(row.game_id)
+            if int(row.get("game_type", 0) or 0) == 3 and hasattr(self, "ps_game"):
+                ps = self.ps_game(gid)
+                if ps:
+                    facts = dict(facts, ps=ps)
             if gid in recs and int(row.get("game_type", 0) or 0) == 0:
                 for side, key in (("winner", "winner_standing"), ("loser", "loser_standing")):
                     tid = int(row[side])
@@ -681,6 +685,8 @@ class MoreStories:
         if not len(up):
             return []
         g = up.iloc[0]
+        if int(g.get("game_type", 0) or 0) == 3:  # playoff series get their own previews
+            return []
         opp = int(g.away_team if g.home_team == self.my else g.home_team)
         n = 0
         for _, x in up.iterrows():

@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block main %}<h1 class="page">{{ season }} Postseason</h1>
+{% if champion %}<p class="ps-champ">{{ m.dot(champion) }}<span><strong>{{ champion.full }}</strong>, {{ season }} World Series champions</span></p>{% endif %}
+<div class="ps-bracket">{% for r in rounds %}<section class="ps-round"><h2>{{ r.name }}</h2>
+{% for s in r.series %}<div class="ps-series{{ ' ps-final' if s.final }}">
+  <h3>{{ s.name }} <span class="muted">· best of {{ s.best_of }}</span></h3>
+  {% for x in s.teams %}<div class="ps-team{{ ' ps-won' if x.won }}">{{ m.dot(x.t) }}<a href="{{ team_url(x.t.team_id) }}">{{ x.t.full }}</a><span class="ps-wins">{{ x.wins }}</span></div>{% endfor %}
+  <ol class="ps-games">{% for g in s.games %}<li><a href="{{ R }}games/{{ g.game_id }}.html">G{{ g.no }} · {{ g.date }}: {{ g.away.abbr }} {{ g.ar }}, {{ g.home.abbr }} {{ g.hr }}</a>{% if g.recap %} · <a href="{{ R }}news/{{ g.recap.slug }}.html">Recap</a>{% endif %}</li>{% endfor %}</ol>
+  <p class="ps-links">{% if s.preview %}<a href="{{ R }}news/{{ s.preview.slug }}.html">Preview</a>{% endif %}{% if s.preview and s.result %} · {% endif %}{% if s.result %}<a href="{{ R }}news/{{ s.result.slug }}.html">{{ 'Champions' if s.final else 'Series story' }}</a>{% endif %}{% if not s.done %}<span class="muted">In progress</span>{% endif %}</p>
+</div>{% endfor %}</section>{% endfor %}</div>{% endblock %}

@@ -12,6 +12,7 @@
       <a href="{{ R }}news/index.html">News</a>
       <a href="{{ R }}scores/index.html">Scores</a>
       <a href="{{ R }}standings.html">Standings</a>
+      {% if has_postseason %}<a href="{{ R }}postseason.html">Postseason</a>{% endif %}
       <a href="{{ R }}stats.html">Stats</a>
       <div class="dd"><a href="{{ R }}teams/index.html">Teams ▾</a>
         <div class="dd-menu">{% for g in nav_teams %}<div class="dd-col"><h6>{{ g.name }}</h6>{% for t in g.teams %}<a href="{{ R }}teams/{{ t.slug }}.html">{{ m.dot(t) }}{{ t.full }}</a>{% endfor %}</div>{% endfor %}</div>

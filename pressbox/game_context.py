@@ -236,7 +236,7 @@ def for_game(L, g) -> list:
         losses = k - wins
         done = sr["open"] is False
         if x["type"] == 3:
-            if wins > losses and (done or wins == 4):
+            if wins > losses and ((done and k == len(ids)) or wins == 4):
                 add("ps_clinch", win, f"won the series against the {Lo}, {wins}-{losses}", 6)
             elif wins > losses:
                 add("ps_lead", win, f"took a {wins}-{losses} lead in the series", 3 if wins == losses + 1 else 2.5)

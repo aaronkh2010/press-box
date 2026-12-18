@@ -28,6 +28,7 @@ from .stories_prospects import ProspectStories
 from . import box_feats
 from .stories_playerpr import PlayerRankStories
 from .stories_allstar import AllStarStories
+from .stories_postseason import PostseasonStories
 
 MILESTONES = {
     "bat": {"hr": [100, 200, 300, 400, 500, 600], "h": [1000, 1500, 2000, 2500, 3000], "rbi": [1000, 1500, 2000],
@@ -63,7 +64,7 @@ def _r(x, n=3):
 
 
 class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats, SeasonStories, ProspectStories, PlayerRankStories,
-                  AllStarStories):
+                  AllStarStories, PostseasonStories):
     Story = None  # set below, after Story is defined
     _h = staticmethod(lambda t: _h(t))
 
@@ -260,7 +261,7 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
                    self.award_history, self.hof_watch, self.franchise_history,
                    self.draft_coverage, self.preseason_coverage, self.projection_check,
                    self.prospect_coverage, self.draft_preview, self.box_feat_stories, self.player_power_rankings,
-                   self.allstar_coverage):
+                   self.allstar_coverage, self.postseason_coverage):
             if weekly and fn.__name__ in self.WEEKLY_FNS:
                 continue
             try:
@@ -513,6 +514,10 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         for _, g in games.iterrows():
             home, away, winner = int(g.home_team), int(g.away_team), int(g.winner)
             facts = self.game_facts(g)
+            if int(g.get("game_type", 0) or 0) == 3:
+                ps = self.ps_game(g.game_id)
+                if ps:
+                    facts = dict(facts, ps=ps)
             pri = 2.0 + len(facts["notable"]) * 1.5 - (self.today - g.when.date()).days * 0.5
             pri += max([c["pri"] for c in facts.get("context") or []] + [0]) * 0.4
             mine = L.human_team_id in (home, away)
