@@ -753,9 +753,15 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         fa_ids = L.free_agent_ids() if self.is_offseason() else []
         if fa_ids:
             pl = L.players[L.players.player_id.isin(fa_ids)]
+            if "salary" in pl:
+                last_sal = pd.to_numeric(pl.salary, errors="coerce").fillna(0).values
+            elif L.has("players_salary_history", "salary"):  # a data dump: his salary in the season just played
+                sh = L.q("select player_id, salary from players_salary_history where year = ?", (int(L.season),))
+                last_sal = pl.player_id.map(dict(zip(sh.player_id, sh.salary))).fillna(0).values
+            else:
+                last_sal = np.zeros(len(pl))
             exp = pd.DataFrame(dict(player_id=pl.player_id.values, name=pl.name.values, pos=pl.pos.values,
-                                    age=pd.to_numeric(pl.age, errors="coerce").values,
-                                    salary=pd.to_numeric(pl.get("salary", 0), errors="coerce").fillna(0).values))
+                                    age=pd.to_numeric(pl.age, errors="coerce").values, salary=last_sal))
             exp["org"] = exp.player_id.map(L.last_mlb_team)
             exp = exp[exp.org.notna()]
             exp["is_free_agent"] = True
@@ -854,8 +860,12 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
                 pid = int(r[c])
                 b = self.bat[self.bat.player_id == pid]
                 p = self.pit[self.pit.player_id == pid]
-                players.append(dict(name=L.pname(pid), pos=L.ppos(pid), age=(L.player(pid) or {}).get("age"),
-                                    season=self.bat_line(b.iloc[0]) if len(b) else self.pit_line(p.iloc[0]) if len(p) else None))
+                pitcher = L.ppos(pid) in ("P", "SP", "RP", "CL")
+                if len(b) and not (b.iloc[0].get("ab") or 0) > 0:
+                    b = b.iloc[0:0]  # no at-bats: a pitcher's empty batting line
+                line = (self.pit_line(p.iloc[0]) if len(p) and (pitcher or not len(b)) else
+                        self.bat_line(b.iloc[0]) if len(b) else None)
+                players.append(dict(name=L.pname(pid), pos=L.ppos(pid), age=(L.player(pid) or {}).get("age"), season=line))
             teams = [int(r[c]) for c in tcols]
             out.append(Story(id=f"trade-{r.when.date()}-{i}", kind="trade", section="Transactions", priority=6.5,
                              date=r.when.date().isoformat(), author=self.staff.national["insider"],

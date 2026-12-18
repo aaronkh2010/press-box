@@ -186,6 +186,7 @@ class League:
                 t[c] = d
         t["city"] = t["name"].fillna("").astype(str)
         t["nickname"] = t["nickname"].fillna("").astype(str)
+        t.loc[t.city == t.nickname, "city"] = ""  # OOTP 27 gives the Athletics "Athletics" as a city name, too
         t["full"] = (t["city"] + " " + t["nickname"]).str.strip().str.replace(r"^The ", "", regex=True)  # "the The United States ..."
         t["abbr"] = t["abbr"].fillna("").astype(str)
         t.loc[t.abbr == "", "abbr"] = t["full"].str[:3].str.upper()
@@ -688,16 +689,25 @@ class League:
                        "last_year_team_option", "last_year_player_option", "last_year_vesting_option"])
         zero_based = (c.current_year == 0).any()
         idx = c.current_year if zero_based else (c.current_year - 1).clip(lower=0)
+        if "season_year" in c.columns and self.season:
+            # OOTP moves contracts on to next season right after the playoffs, while the site still covers the season
+            # just played. Read them as of that season: a deal signed for next season has an index of -1 (it hasn't
+            # started, so it isn't expiring) and every other deal is one year earlier.
+            sy = pd.to_numeric(c.season_year, errors="coerce").fillna(0)
+            rolled = (sy > 0) & (sy + idx == int(self.season) + 1)
+            if rolled.mean() > 0.5:
+                idx = idx - rolled.astype(int)
+        at = idx.clip(lower=0)
         sal_cols = [f"salary{i}" for i in range(20) if f"salary{i}" in c.columns]
 
         def cur_sal(r):
-            col = f"salary{int(idx.loc[r.name])}"
+            col = f"salary{int(at.loc[r.name])}"
             return r[col] if col in r and pd.notna(r[col]) else (r[sal_cols[0]] if sal_cols else 0)
 
         c["salary"] = c.apply(cur_sal, axis=1) if sal_cols else 0
         c["years_left"] = (c.years - idx).clip(lower=0).astype(int)  # including this season
         c["total_left"] = c.apply(lambda r: sum(float(r.get(f"salary{i}", 0) or 0)
-                                                for i in range(int(idx.loc[r.name]), int(r.years))), axis=1) if sal_cols else 0
+                                                for i in range(int(at.loc[r.name]), int(r.years))), axis=1) if sal_cols else 0
         c["name"] = c.player_id.map(self.pname)
         c["pos"] = c.player_id.map(self.ppos)
         c["age"] = c.player_id.map(lambda p: (self.player(p) or {}).get("age"))
@@ -770,11 +780,52 @@ class League:
         tcols = [c for c in t.columns if re.fullmatch(r"team_id_\d+", c)]
         if tcols:
             t = t[t[tcols].isin(self.team_ids).any(axis=1)]
+        if {"team_id_0", "team_id_1", "player_id_0_0"} <= set(t.columns):  # OOTP 27: tagged, often cut-off summaries
+            t["summary"] = [self._trade_summary(r) for _, r in t.iterrows()]
         if not any(c.startswith("player_id_") for c in t.columns):
             ids = t.summary.map(lambda s: self.find_players_in(str(s)))
             for i in range(4):
                 t[f"player_id_{i}"] = ids.map(lambda x: x[i] if len(x) > i else 0)
         return t.sort_values("when", ascending=False)
+
+    _TRADE_DESC = re.compile(r"((?:\d+-year old )?(?:minor league )?(?:[A-Z0-9]{1,3} )?)<([^:<>]+):player#(\d+)>?(\s*\(retaining \d+%\))?")
+
+    def _trade_summary(self, r) -> str:
+        """OOTP 27 writes trade summaries with link tags (<Name:player#id>), in the present tense ("The Cubs trade"), and
+        cuts long ones off mid-word. Write them again from the trade's own team and player ids, in OOTP 26's form:
+        "The Chicago Cubs traded ... to the San Francisco Giants, getting ... in return." Each player keeps the
+        description OOTP gave him ("25-year old minor league RHP") where the summary still has it."""
+        text = str(r.get("summary") or "")
+        desc = {int(m.group(3)): (m.group(1) + m.group(2) + (m.group(4) or "")).strip() for m in self._TRADE_DESC.finditer(text)
+                if text.find(">", m.start()) >= 0}
+
+        def who(pid):
+            if pid in desc:
+                return desc[pid]
+            p = self.player(pid) or {}
+            pos = p.get("pos") or ""
+            if pos in ("P", "SP", "RP"):
+                pos = {1: "RHP", 2: "LHP"}.get(p.get("throws"), "P")
+            minor = "" if p.get("team_id") in self.team_ids else "minor league "
+            age = f"{int(p['age'])}-year old " if p.get("age") else ""
+            return f"{age}{minor}{pos} {self.pname(pid)}".strip()
+
+        def side(k):
+            items = [who(int(r[c])) for c in sorted((c for c in r.index if re.fullmatch(fr"player_id_{k}_\d+", c)),
+                                                     key=lambda c: int(c.rsplit("_", 1)[1]))
+                     if pd.notna(r[c]) and int(r[c]) > 0]
+            cash = r.get(f"cash_{k}")
+            if pd.notna(cash) and cash and int(cash) > 0:
+                items.append(f"${int(cash):,} in cash")
+            if not items:
+                return "future considerations"
+            return items[0] if len(items) == 1 else (" and ".join(items) if len(items) == 2 else ", ".join(items[:-1]) + ", and " + items[-1])
+
+        try:
+            a, b = int(r["team_id_0"]), int(r["team_id_1"])
+        except (TypeError, ValueError):
+            return re.sub(r"<([^:<>]+):(?:team|player|league)#\d*>?", r"\1", text)
+        return f"The {self.team(a)['full']} traded {side(0)} to the {self.team(b)['full']}, getting {side(1)} in return."
 
     def news_messages(self, limit=40) -> pd.DataFrame:
         """OOTP's own in-game news (if exported) -- useful context for the writers."""
@@ -955,6 +1006,10 @@ class League:
     def free_agent_ids(self) -> list:
         if self.has("free_agents", "player_id"):
             return list(self.q("select player_id from free_agents").player_id)
+        pl = self.players  # a data dump has no free-agent list, but flags each player
+        if "free_agent" in pl:
+            fa = (pd.to_numeric(pl.free_agent, errors="coerce") == 1) & (pd.to_numeric(pl.get("retired", 0), errors="coerce").fillna(0) == 0)
+            return [int(x) for x in pl[fa].player_id]
         return []
 
     def last_mlb_team(self, pid) -> Optional[int]:

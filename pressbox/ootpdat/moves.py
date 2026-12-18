@@ -31,7 +31,7 @@ def _teams(con):
     for r in con.execute(f'select team_id, {name or "null"}, {nick or "null"}, '
                          f'{"level" if "level" in cols else "1"}, {"parent_team_id" if "parent_team_id" in cols else "0"} '
                          f'from teams'):
-        full = " ".join(x for x in (r[1], r[2]) if x).strip()
+        full = " ".join(x for x in ((r[1] if r[1] != r[2] else None), r[2]) if x).strip()  # OOTP 27: "Athletics Athletics"
         out[int(r[0])] = dict(full=re.sub(r"^The ", "", full), level=int(r[3] or 1), parent=int(r[4] or 0))
     return out
 
@@ -65,6 +65,9 @@ def apply(con, folder, db_path, players, names, year, month, day, log=print) -> 
         moves = []
     new = []
     teams = _teams(con)
+    for t in {v["full"] for v in teams.values()}:  # moves saved before team names were fixed
+        for m in moves:
+            m["text"] = m["text"].replace(f"{t} {t}", t)
     if snap and snap.get("date") and date.fromisoformat(snap["date"]) <= today:
         before = date.fromisoformat(snap["date"])
         if True:  # same game day too: a re-save after more moves

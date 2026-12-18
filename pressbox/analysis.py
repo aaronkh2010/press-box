@@ -90,7 +90,8 @@ class Analysis:
                 key = frozenset((int(x.home_team), int(x.away_team)))
                 if key not in open_series:
                     a, b = tuple(key)
-                    rnd = max(len(team_series[a]), len(team_series[b])) + 1
+                    # one past the later of the two teams' last rounds (a team with a bye skips round 1)
+                    rnd = max([x_["round"] for x_ in team_series[a][-1:] + team_series[b][-1:]] or [0]) + 1
                     srs = dict(teams=key, round=rnd, wins=defaultdict(int))
                     open_series[key] = srs
                     team_series[a].append(srs)
@@ -188,9 +189,13 @@ class Analysis:
                                  for w, k, x in rows if w >= 3 and int(x.player_id) in prev_best
                                  and w - prev_best[int(x.player_id)] >= 2][:3]
             big = self.per_war() * 1.8
-            prof["disappointments"] = [dict(name=x["name"], salary=fmt_money(sal[int(x.player_id)]), war=round(w, 1))
-                                       for w, k, x in sorted(rows, key=lambda y: y[0])
-                                       if sal.get(int(x.player_id), 0) >= big and w < 1.0][:2]
+            pwar, prow = defaultdict(float), {}  # a pitcher's batting row (and a hitter's pitching row) adds to his total
+            for w, k, x in rows:
+                pwar[int(x.player_id)] += w
+                prow.setdefault(int(x.player_id), x)
+            prof["disappointments"] = [dict(name=prow[pid]["name"], salary=fmt_money(sal[pid]), war=round(w, 1))
+                                       for pid, w in sorted(pwar.items(), key=lambda y: y[1])
+                                       if sal.get(pid, 0) >= big and w < 1.0][:2]
             if tid in payroll.index:
                 prof["payroll"] = fmt_money(payroll[tid])
                 prof["payroll_rank"] = _rank(payroll, tid)
