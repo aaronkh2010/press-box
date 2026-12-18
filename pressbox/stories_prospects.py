@@ -252,7 +252,7 @@ class ProspectStories:
                 marks.append(("draft", "Post-Draft", self._draft_date(s, dp)))
         except Exception:
             pass
-        deadline = date(s, int(self.cfg.get("trade_deadline_month", 7)), int(self.cfg.get("trade_deadline_day", 31)))
+        deadline = self.L.trade_deadline(s, (int(self.cfg.get("trade_deadline_month", 7)), int(self.cfg.get("trade_deadline_day", 31))))
         if len(reg) and reg.when.max().date() > deadline:
             marks.append(("deadline", "Trade Deadline", deadline + timedelta(days=1)))
         if len(reg) and (self.is_offseason() or len(L.postseason_games())):

@@ -763,7 +763,10 @@ class Targets:
             item["free_agents"] = fas
             # trade candidates: productive players on clubs that aren't contending, with short control
             trades = []
-            if len(c):
+            closed = not offseason and hasattr(self, "trade_window_closed") and self.trade_window_closed()
+            if closed and not offseason:
+                item["free_agents"] = []  # in season the "free agents" are rentals, which need a trade too
+            if len(c) and not closed:
                 cc = c[c.org.isin(L.team_ids) & (c.is_major == 1) & (c.org != tid) & (c.no_trade == 0)].copy()
                 cc["war"] = cc.player_id.map(wm).fillna(0)
                 cc = cc[(cc.war >= 2.0) & (cc.years_left <= 3)]

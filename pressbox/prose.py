@@ -460,10 +460,24 @@ class Prose:
         paras = [self.pick(txt, f"It's a deal. {txt}", f"In a trade announced {f['date']}, " + txt[0].lower() + txt[1:])]
         seen = set()
         for p in f.get("players", []):
-            if p["name"] in seen or not p.get("season"):
+            if p["name"] in seen:
                 continue
             seen.add(p["name"])
-            paras.append(f"{p['name']} ({p['pos']}, {int(p['age'])}) {season_line(p['season'])} {season_when(p['season'])}.")
+            if p.get("season"):
+                when = "this season before the deal" if p["season"].get("asof") else season_when(p["season"])
+                paras.append(f"{p['name']} ({p['pos']}, {int(p['age'])}) {season_line(p['season'])} {when}.")
+            elif p.get("prospect"):
+                x = p["prospect"]
+                bits = []
+                if x.get("top100"):
+                    bits.append(f"No. {x['top100']} on our Top 100")
+                if x.get("org_rank") and x["org_rank"] <= 30:
+                    bits.append(f"No. {x['org_rank']} in his new organization")
+                if x.get("fv"):
+                    bits.append(f"graded {x['fv']} FV")
+                where = f", now with {x['level']}" if x.get("level") else ""
+                age = f", {int(p['age'])}" if p.get("age") else ""
+                paras.append(f"{p['name']} ({p['pos']}{age}) is a minor leaguer{where}" + (": " + join(bits) if bits else "") + ".")
         for t in teams:
             st = t.get("standing") or {}
             if st.get("record"):

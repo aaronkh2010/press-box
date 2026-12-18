@@ -72,6 +72,22 @@ class League:
         self._detect_home_side()
         self.ootp_version = self._meta_value("ootp_version")
 
+    def trade_deadline(self, year=None, default=(7, 31)):
+        """The non-waiver trade deadline for a season: OOTP's own date (leagues.trade_deadline_date, OOTP 26+ dumps)
+        moved to that year, or July 31."""
+        year = int(year or self.season or self.today.year)
+        m, d = default
+        r = self._league_row
+        v = r.get("trade_deadline_date") if hasattr(r, "get") else None
+        if v is not None and str(v) not in ("", "nan", "None"):
+            t = pd.to_datetime(str(v), errors="coerce")
+            if pd.notna(t):
+                m, d = t.month, t.day
+        try:
+            return date(year, m, d)
+        except ValueError:
+            return date(year, 7, 31)
+
     def _meta_value(self, key):
         try:
             r = self.con.execute("select value from _meta where key=?", (key,)).fetchone()

@@ -313,7 +313,7 @@ class AnalysisProse:
             else:
                 extra.append(head + pk("On this season's numbers, this one is close to even.",
                                        "There's no clear winner on paper; this season's WAR is nearly a wash.",
-                                       "It's a balanced deal by last year's production."))
+                                       "Neither side is giving up much more production than it gets."))
             if b["young"] and not a["young"]:
                 extra.append(pk(f"The {nick(t2)} are betting on the future with {join(b['young'])}, while the {nick(t1)} want help now.",
                                 f"It's a now-for-later swap: the {nick(t1)} win today, the {nick(t2)} hope {join(b['young'])} {'win' if len(b['young']) > 1 else 'wins'} tomorrow."))
@@ -327,6 +327,8 @@ class AnalysisProse:
                                         f"There's money involved, too: the {nick(team)} pick up {mny['total_left']} through {mny['years_left']} more seasons."))
                         break
             for n, pl in players.items():
+                if (pl.get("season") or {}).get("asof"):
+                    continue  # expected stats are for the whole season, not the numbers before the deal
                 px = (pl.get("context") or {}).get("x") or {}
                 if C.x_tag(px):
                     extra.append(f"A note on {n}: " + C.x_sentence(n, px, pk))

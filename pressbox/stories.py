@@ -12,7 +12,7 @@ import os
 import re
 from pathlib import Path
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import List, Optional
 
 import numpy as np
@@ -671,8 +671,17 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
                     status[r.team_id] = "bubble"
         return status, [t for t, v in status.items() if v == "buyer"]
 
+    def trade_window_closed(self) -> bool:
+        """Past the trade deadline and the season (playoffs included) still going: no trades until the offseason."""
+        if self.is_offseason():
+            return False
+        dl = self.L.trade_deadline(self.today.year, (int(self.cfg.get("trade_deadline_month", 7)), int(self.cfg.get("trade_deadline_day", 31))))
+        return self.today > dl
+
     def trade_rumors(self) -> List[Story]:
         L = self.L
+        if self.trade_window_closed():
+            return []
         c = L.contracts()
         if not len(c) or not len(self.st):
             return []
@@ -851,29 +860,129 @@ class StoryFinder(MoreStories, HistoryStories, Analysis, Enrich, Targets, XStats
         if not len(t):
             return []
         t = t[t.when.notna() & (t.when.dt.date >= self.today - timedelta(days=int(self.cfg.get("trade_days", 14))))]
+        if not len(t):
+            return []
+        return self._trade_stories(t)
+
+    def _trade_stories(self, t) -> List[Story]:
+        L = self.L
         out = []
         for i, r in t.iterrows():
             pcols = [c for c in t.columns if c.startswith("player_id_") and pd.notna(r[c]) and r[c] > 0]
             tcols = [c for c in t.columns if c.startswith("team_id_") and pd.notna(r[c]) and r[c] > 0]
+            day = r.when.date()
+            # a deal made in season is told as things stood that day, not with the stats and standings since
+            past = day < self.today and day.year == L.season and not self.is_offseason()
             players = []
             for c in pcols:
                 pid = int(r[c])
-                b = self.bat[self.bat.player_id == pid]
-                p = self.pit[self.pit.player_id == pid]
                 pitcher = L.ppos(pid) in ("P", "SP", "RP", "CL")
-                if len(b) and not (b.iloc[0].get("ab") or 0) > 0:
-                    b = b.iloc[0:0]  # no at-bats: a pitcher's empty batting line
-                line = (self.pit_line(p.iloc[0]) if len(p) and (pitcher or not len(b)) else
-                        self.bat_line(b.iloc[0]) if len(b) else None)
-                players.append(dict(name=L.pname(pid), pos=L.ppos(pid), age=(L.player(pid) or {}).get("age"), season=line))
+                line = self._line_before(pid, day, pitcher) if past else None
+                if line is None and not past:
+                    b = self.bat[self.bat.player_id == pid]
+                    p = self.pit[self.pit.player_id == pid]
+                    if len(b) and not (b.iloc[0].get("ab") or 0) > 0:
+                        b = b.iloc[0:0]  # no at-bats: a pitcher's empty batting line
+                    line = (self.pit_line(p.iloc[0]) if len(p) and (pitcher or not len(b)) else
+                            self.bat_line(b.iloc[0]) if len(b) else None)
+                d = dict(name=L.pname(pid), pos=L.ppos(pid), age=(L.player(pid) or {}).get("age"), season=line)
+                if not line:
+                    d["prospect"] = self._trade_prospect(pid)
+                players.append(d)
             teams = [int(r[c]) for c in tcols]
             out.append(Story(id=f"trade-{r.when.date()}-{i}", kind="trade", section="Transactions", priority=6.5,
                              date=r.when.date().isoformat(), author=self.staff.national["insider"],
                              facts=dict(summary=str(r.summary), date=fmt(r.when, "%B %-d, %Y"),
-                                        teams=[dict(self.team_label(x), standing=self.standing_blurb(x)) for x in teams],
+                                        teams=[dict(self.team_label(x), standing=self._standing_before(x, day) if past else self.standing_blurb(x))
+                                               for x in teams],
                                         players=players),
                              teams=teams, players=[int(r[c]) for c in pcols]))
         return out
+
+    def _season_logs(self, kind):
+        c = self.__dict__.setdefault("_slogs", {})
+        if kind not in c:
+            g = self.L.game_logs(kind, start=date(self.L.season, 1, 1))
+            reg = self.L.scored_games(start=date(self.L.season, 1, 1), regular_only=True)
+            c[kind] = g[g.game_id.isin(reg.game_id)] if len(g) and len(reg) else g.iloc[0:0] if len(g) else g
+        return c[kind]
+
+    def _line_before(self, pid, day, pitcher):
+        """A player's major league line in this season's games before `day`, WAR prorated from his season total."""
+        from .stats import add_batting_rates, add_pitching_rates
+        kind = "pit" if pitcher else "bat"
+        g = self._season_logs(kind)
+        if not len(g):
+            return None
+        g = g[(g.player_id == pid) & (g.when.dt.date < day) & g.team_id.isin(self.L.team_ids)]
+        if not len(g):
+            return None
+        num = g.select_dtypes("number").drop(columns=[c for c in ("player_id", "game_id", "team_id", "split_id", "year", "league_id",
+                                                                  "level_id", "position", "stint") if c in g], errors="ignore")
+        row = num.sum().to_frame().T
+        row = add_pitching_rates(row) if pitcher else add_batting_rates(row)
+        row = row.iloc[0].copy()
+        full = (self.pit if pitcher else self.bat)
+        full = full[full.player_id == pid] if len(full) else full
+        den = "outs" if pitcher else "pa"
+        if not (row.get(den) or 0):
+            return None
+        row["name"], row["team_id"] = self.L.pname(pid), int(g.team_id.iloc[-1])
+        row["pos"] = self.L.ppos(pid)
+        if len(full) and "war" in full and full[den].sum():
+            row["war"] = float(full.war.sum()) * min(1.0, float(row[den]) / float(full[den].sum()))
+        if not pitcher and (row.get("pa") or 0) < 10:
+            return None
+        line = self.pit_line(row) if pitcher else self.bat_line(row)
+        line["live"], line["asof"] = False, True
+        return line
+
+    def _standing_before(self, tid, day):
+        """Record, division place and games back from the games before `day`."""
+        memo = self.__dict__.setdefault("_sb_before", {})
+        if day not in memo:
+            g = self.L.scored_games(start=date(day.year, 1, 1), end=day - timedelta(days=1), regular_only=True)
+            wl = {}
+            for h, a, rh, ra in zip(g.home_team, g.away_team, g.runs1, g.runs0):
+                for t, won in ((h, rh > ra), (a, ra > rh)):
+                    w, l_ = wl.get(t, (0, 0))
+                    wl[t] = (w + won, l_ + (not won))
+            memo[day] = wl
+        wl = memo[day]
+        if tid not in wl or not len(self.st) or tid not in self.st.index:
+            return {}
+        r = self.st.loc[tid]
+        dn = self.L.division_names()
+        div = dn["div"].get((int(r.sub_league_id), int(r.division_id)), "division")
+        sub = dn["sub"].get(int(r.sub_league_id), "")
+        mates = [t for t in self.st.index if self.st.loc[t].sub_league_id == r.sub_league_id and self.st.loc[t].division_id == r.division_id and t in wl]
+        w, l_ = wl[tid]
+        lead = max(mates, key=lambda t: (wl[t][0] - wl[t][1]))
+        gb = ((wl[lead][0] - w) + (l_ - wl[lead][1])) / 2
+        pct = lambda t: wl[t][0] / max(1, sum(wl[t]))  # noqa: E731
+        rank = sum(pct(t) > pct(tid) for t in mates) + 1
+        total = int(r.w + r.l + r.games_left) if "games_left" in r else 162
+        return dict(record=f"{w}-{l_}", division=f"{sub} {div}".strip(), division_rank=rank, games_back=float(gb),
+                    games_left=max(0, total - w - l_))
+
+    def _trade_prospect(self, pid):
+        """For a minor leaguer in a deal: level, FV and where he ranks."""
+        p = self.L.player(pid) or {}
+        out = {}
+        try:
+            fv = self.player_fv(pid) if hasattr(self, "player_fv") else None
+        except Exception:
+            fv = None
+        if fv:
+            out["fv"] = fv.get("fv")
+            if fv.get("mlb_rank") and fv.get("mlb_rank") <= 100:
+                out["top100"] = int(fv["mlb_rank"])
+            if fv.get("org_rank"):
+                out["org_rank"] = int(fv["org_rank"])
+        tm = self.L.team(p.get("team_id")) if p.get("team_id") else None
+        if tm and p.get("team_id") not in self.L.team_ids:
+            out["level"] = tm.get("full")
+        return out or None
 
     # ---------------------------------------------------------------- awards
     def _award_races(self) -> dict:

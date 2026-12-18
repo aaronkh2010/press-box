@@ -80,6 +80,8 @@ def apply(folder, db_path, log=print, force=False) -> bool:
         players = list(read_players(folder, teams, names=names))
         if (folder / "retired.dat").exists():
             players += read_players(folder, teams, "retired.dat", names)
+        seen_p = set()  # a player can be in both files for a moment (just retired or un-retired): active wins
+        players = [p for p in players if not (p["player_id"] in seen_p or seen_p.add(p["player_id"]))]
         schedule = with_results(read_schedule(folder, year), players, f"{year}-{month:02d}-{day:02d}")
         for g in schedule:  # All-Star and Futures teams aren't in teams.dat
             if g["home_team"] not in teams or g["away_team"] not in teams:

@@ -72,9 +72,10 @@ def apply(con, folder, db_path, players, names, year, month, day, log=print) -> 
         before = date.fromisoformat(snap["date"])
         if True:  # same game day too: a re-save after more moves
             new = _diff({int(k): v for k, v in snap["players"].items()}, now, teams, _positions(con), names,
-                        folder, year, before, today)
+                        folder, year, before, today, con)
     elif snap and date.fromisoformat(snap["date"]) > today:
         moves = []  # an older save was loaded (or a new game in the same folder): start over
+    moves = _repair(con, folder, year, moves)
     seen = {(m["date"], m["text"]) for m in moves}
     added = [m for m in new if (m["date"], m["text"]) not in seen]
     moves += added
@@ -88,6 +89,41 @@ def apply(con, folder, db_path, players, names, year, month, day, log=print) -> 
                     [(m["date"], m["text"], m["kind"], m["team_ids"], m["player_ids"], "save-files", m.get("earliest"))
                      for m in moves])
     return len(added)
+
+
+def _repair(con, folder, year, moves):
+    """Moves saved by earlier versions: a trade OOTP's news called a 'swap' was taken for a waiver claim, and moves
+    only had the save's date. Relabel those trades and date moves by the news where it names them."""
+    if not moves:
+        return moves
+    try:
+        from .messages import read_messages
+        news = read_messages(folder, year)
+    except Exception:
+        news = []
+    tdates = trade_dates(con, news)
+    for m in moves:
+        lo, hi = m.get("earliest") or m["date"], m["date"]
+        try:
+            pid = int(str(m.get("player_ids") or "0").split(",")[0])
+        except ValueError:
+            continue
+        if m.get("kind") == "waiver_claim":
+            hit = [d for d in tdates.get(pid, []) if lo <= d <= hi]
+            mm = re.match(r"(.+?): Claimed (.+?) off waivers from the (.+)\.$", m["text"])
+            if hit and mm:
+                m["text"] = f"{mm.group(1)}: Acquired {mm.group(2)} from the {mm.group(3)} in a trade."
+                m["kind"], m["date"] = "trade", max(hit)
+                m.pop("earliest", None)
+                continue
+        if m.get("earliest") and m.get("kind") != "injury":
+            d = max(tdates.get(pid, []), default=None) if m.get("kind") == "trade" else _news_date(news, pid, m.get("kind"), lo, hi)
+            if m.get("kind") == "trade" and not (d and lo <= d <= hi):
+                d = None
+            if d:
+                m["date"] = d
+                m.pop("earliest", None)
+    return moves
 
 
 def _from_autosave(folder, today):
@@ -109,14 +145,64 @@ def _from_autosave(folder, today):
         return None
 
 
-def _diff(old, now, teams, pos, names, folder, year, before, today):
+TRADE_RX = re.compile(r"\btrad(?:e|ed|es|ing)\b|\bdeal\b|\bswap|\bacquir|\bexchange|\bsent\b.*\bto\b", re.I)
+# what a news item says happened to a player, to date a move by it
+NEWS_KIND = [("signing", re.compile(r"\bsign|\binks?\b|\bagree|\bdeal\b", re.I)), ("waiver_claim", re.compile(r"\bclaim|\bwaiver", re.I)),
+             ("release", re.compile(r"\breleas|\bcut\b|\bpart ways", re.I)), ("retirement", re.compile(r"\bretir", re.I)),
+             ("roster", re.compile(r"\brecall|\bcall(?:ed)? up|\bcall-up|\boption|\bpromot|\bdemot|\bsent down", re.I))]
+
+
+def _news_players(m):
+    ids = {m[f"player_id_{k}"] for k in range(10) if m.get(f"player_id_{k}", 0) > 0}
+    return ids | {int(x) for x in re.findall(r"player#(\d+)", m.get("body", ""))}
+
+
+def trade_dates(con, news) -> dict:
+    """{player_id: [trade dates]} from OOTP's trade history (dump) and its trade news."""
+    out = {}
+    try:
+        cols = [r[1] for r in con.execute("pragma table_info(trade_history)")]
+    except Exception:
+        cols = []
+    pc = [c for c in cols if re.fullmatch(r"player_id_\d+_\d+", c)]
+    if pc and "date" in cols:
+        for row in con.execute(f"select date, {', '.join(pc)} from trade_history"):
+            d = _iso(row[0])
+            for pid in row[1:]:
+                if d and pid and int(pid) > 0:
+                    out.setdefault(int(pid), []).append(d)
+    for m in news:
+        if m["message_type"] == 1 and TRADE_RX.search(m.get("subject", "") + " " + m.get("body", "")):
+            for pid in _news_players(m):
+                out.setdefault(pid, []).append(m["date"])
+    return out
+
+
+def _iso(d):
+    try:
+        y, mo, da = (int(x) for x in str(d)[:10].split("-"))
+        return date(y, mo, da).isoformat()
+    except (ValueError, TypeError):
+        return None
+
+
+def _news_date(news, pid, kind, lo, hi):
+    """The date of a news item in [lo, hi] that names the player and says this kind of thing happened."""
+    rx = dict(NEWS_KIND).get(kind)
+    best = None
+    for m in news:
+        if not (lo <= m["date"] <= hi) or pid not in _news_players(m):
+            continue
+        if rx is None or rx.search(m.get("subject", "") + " " + m.get("body", "")):
+            best = m["date"] if best is None or m["date"] > best else best
+    return best
+
+
+def _diff(old, now, teams, pos, names, folder, year, before, today, con=None):
     from .messages import read_messages
     news = [m for m in read_messages(folder, year) if before.isoformat() <= m["date"] <= today.isoformat()]
-    traded = set()
-    for m in news:
-        if m["message_type"] == 1 and re.search(r"\btrade|\bdeal|\btraded\b", (m.get("subject", "") + " " + m.get("body", "")), re.I):
-            traded |= {m[f"player_id_{k}"] for k in range(10) if m[f"player_id_{k}"] > 0}
-            traded |= {int(x) for x in re.findall(r"player#(\d+)", m.get("body", ""))}
+    tdates = trade_dates(con, news) if con is not None else {}
+    traded = {pid: max(ds) for pid, ds in tdates.items() if any(before.isoformat() <= x <= today.isoformat() for x in ds)}
     when, earliest = today.isoformat(), (before + timedelta(days=1)).isoformat()
     full = lambda t: teams.get(t, {}).get("full", "")  # noqa: E731
     org_of = lambda t: t if teams.get(t, {}).get("level", 1) == 1 else teams.get(t, {}).get("parent") or t  # noqa: E731
@@ -130,9 +216,10 @@ def _diff(old, now, teams, pos, names, folder, year, before, today):
     def add(org, text, pid, kind, others=()):
         if not full(org):
             return
-        d = dict(date=when, text=f"{full(org)}: {text}", kind=kind, team_ids=",".join(str(t) for t in (org, *others) if t),
+        exact = traded.get(pid) if kind == "trade" else _news_date(news, pid, kind, earliest, when)
+        d = dict(date=exact or when, text=f"{full(org)}: {text}", kind=kind, team_ids=",".join(str(t) for t in (org, *others) if t),
                  player_ids=str(pid))
-        if earliest < when:
+        if not exact and earliest < when:
             d["earliest"] = earliest
         out.append(d)
 
